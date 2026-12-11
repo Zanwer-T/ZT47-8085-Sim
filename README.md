@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="pixmaps/gnusim8085.png" alt="ZT47-8085-Sim Logo" width="136" height="136" />
+<img src="https://github.com/user-attachments/assets/f291befd-2f4f-46dd-9829-65d0600d0c9b" alt="ZT47-8085-Sim Logo" width="136" height="136" />
 
 # ZT47-8085-Sim
 
@@ -92,9 +92,9 @@ chmod +x ZT47-8085-Sim-macOS-Installer.command
 
 | ZT47 Emerald Workbench & Live Execution Trace | Pure `#000000` Pitch-Black High Contrast Mode |
 | :---: | :---: |
-| ![ZT47 Emerald Workbench](docs/showcase_zt47.png) | ![Pitch-Black High Contrast](docs/showcase_contrast.png) |
+| ![ZT47 Emerald Workbench](https://github.com/user-attachments/assets/159a0b19-d5df-477c-ae30-f5785b4242d6) | ![Pitch-Black High Contrast](https://github.com/user-attachments/assets/e91dad71-8de5-465f-bd57-630e51c4257e) |
 | **Two-Pass Machine-Code Listing & 64 KB RAM Watch** | **Cross-Platform Dark-Emerald Setup Wizard** |
-| ![Assembler Listing & 64 KB Memory](docs/showcase_debugger.png) | ![Cross-Platform Setup Wizard](docs/showcase_installer.png) |
+| ![Assembler Listing & 64 KB Memory](https://github.com/user-attachments/assets/5846e721-c8ab-4fad-9815-d47b11c225e5) | ![Cross-Platform Setup Wizard](https://github.com/user-attachments/assets/61043e36-a333-47e9-a087-1c155bf5cf54) |
 
 ---
 
