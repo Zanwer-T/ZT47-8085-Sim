@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later
+     ZT47-8085-Sim Application Logo: Deep Emerald Crystal Glass 8085 IC Die with 1947 Type-1 AK-47 Emblem -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" version="1.1">
+  <title>ZT47-8085-Sim Logo</title>
+  <defs>
+    <!-- Deep Jewel-Emerald Crystal Glass Body -->
+    <linearGradient id="chipBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#167c46"/>
+      <stop offset="34%"  stop-color="#0b4d2b"/>
+      <stop offset="74%"  stop-color="#052716"/>
+      <stop offset="100%" stop-color="#02130a"/>
+    </linearGradient>
+
+    <!-- Centered Radial Jade-Emerald Core Backlight Behind the AK-47 -->
+    <radialGradient id="centerBacklight" cx="50%" cy="50%" r="54%">
+      <stop offset="0%"   stop-color="#34d399" stop-opacity="0.46"/>
+      <stop offset="46%"  stop-color="#10b981" stop-opacity="0.17"/>
+      <stop offset="100%" stop-color="#02130a" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Bottom-Right Subsurface Teal-Emerald Glass Rim Bounce -->
+    <radialGradient id="cornerGlow" cx="86%" cy="86%" r="48%">
+      <stop offset="0%"   stop-color="#2dd4bf" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#02130a" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Smooth Top Crystal Dome Horizon Sheen -->
+    <linearGradient id="topHorizonGlass" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%"   stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="34%"  stop-color="#d1fae5" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft Diagonal Crystal Refraction Sheen -->
+    <linearGradient id="glassRefraction" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="36%"  stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="47%"  stop-color="#ecfdf5" stop-opacity="0.09"/>
+      <stop offset="55%"  stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Outer Metallic-Emerald Glass Bezel -->
+    <linearGradient id="chipRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#d1fae5"/>
+      <stop offset="18%"  stop-color="#34d399"/>
+      <stop offset="54%"  stop-color="#14532d"/>
+      <stop offset="82%"  stop-color="#09331b"/>
+      <stop offset="100%" stop-color="#2dd4bf"/>
+    </linearGradient>
+
+    <!-- Razor-Sharp Specular Glass Inner Edge -->
+    <linearGradient id="glassSpecularEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="26%"  stop-color="#6ee7b7" stop-opacity="0.32"/>
+      <stop offset="65%"  stop-color="#10b981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#5eead4" stop-opacity="0.44"/>
+    </linearGradient>
+
+    <!-- Frosted Inner Silicon Wafer Frame -->
+    <linearGradient id="waferFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="50%"  stop-color="#10b981" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.08"/>
+    </linearGradient>
+
+    <linearGradient id="waferBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#d1fae5" stop-opacity="0.48"/>
+      <stop offset="50%"  stop-color="#10b981" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#5eead4" stop-opacity="0.38"/>
+    </linearGradient>
+
+    <!-- Luminous Neon-Emerald Circuit Trace -->
+    <linearGradient id="traceNeon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+
+    <!-- 3D Machined Gold IC Leads -->
+    <linearGradient id="pinGoldV" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%"   stop-color="#a16207"/>
+      <stop offset="28%"  stop-color="#fde047"/>
+      <stop offset="50%"  stop-color="#fffbeb"/>
+      <stop offset="74%"  stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+
+    <linearGradient id="pinGoldH" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#a16207"/>
+      <stop offset="28%"  stop-color="#fde047"/>
+      <stop offset="50%"  stop-color="#fffbeb"/>
+      <stop offset="74%"  stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+
+    <!-- Rich Hand-Rubbed Lacquered 1947 Walnut-Amber Wood -->
+    <linearGradient id="wood1947" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#ffd296"/>
+      <stop offset="22%"  stop-color="#ee9643"/>
+      <stop offset="62%"  stop-color="#b95a18"/>
+      <stop offset="100%" stop-color="#662906"/>
+    </linearGradient>
+
+    <!-- Precision Anodized Blued-Steel & Chrome Highlight -->
+    <linearGradient id="steelBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#eef6ff"/>
+      <stop offset="20%"  stop-color="#9cb6d0"/>
+      <stop offset="54%"  stop-color="#4c647c"/>
+      <stop offset="100%" stop-color="#1a2530"/>
+    </linearGradient>
+
+    <linearGradient id="steelReceiver" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#90aac4"/>
+      <stop offset="42%"  stop-color="#445a70"/>
+      <stop offset="84%"  stop-color="#192530"/>
+      <stop offset="100%" stop-color="#1f3b35"/>
+    </linearGradient>
+
+    <clipPath id="dieInnerClip">
+      <rect x="33" y="33" width="446" height="446" rx="74"/>
+    </clipPath>
+  </defs>
+
+  <!-- 8085 3D Metallic Gold IC Package Pins (Top & Bottom) -->
+  <g fill="url(#pinGoldV)" stroke="#04190d" stroke-width="2.2">
+    <rect x="95"  y="4" width="26" height="30" rx="6"/>
+    <rect x="154" y="4" width="26" height="30" rx="6"/>
+    <rect x="213" y="4" width="26" height="30" rx="6"/>
+    <rect x="273" y="4" width="26" height="30" rx="6"/>
+    <rect x="332" y="4" width="26" height="30" rx="6"/>
+    <rect x="391" y="4" width="26" height="30" rx="6"/>
+
+    <rect x="95"  y="478" width="26" height="30" rx="6"/>
+    <rect x="154" y="478" width="26" height="30" rx="6"/>
+    <rect x="213" y="478" width="26" height="30" rx="6"/>
+    <rect x="273" y="478" width="26" height="30" rx="6"/>
+    <rect x="332" y="478" width="26" height="30" rx="6"/>
+    <rect x="391" y="478" width="26" height="30" rx="6"/>
+  </g>
+
+  <!-- 8085 3D Metallic Gold IC Package Pins (Left & Right) -->
+  <g fill="url(#pinGoldH)" stroke="#04190d" stroke-width="2.2">
+    <rect x="4" y="95"  width="30" height="26" rx="6"/>
+    <rect x="4" y="154" width="30" height="26" rx="6"/>
+    <rect x="4" y="213" width="30" height="26" rx="6"/>
+    <rect x="4" y="273" width="30" height="26" rx="6"/>
+    <rect x="4" y="332" width="30" height="26" rx="6"/>
+    <rect x="4" y="391" width="30" height="26" rx="6"/>
+
+    <rect x="478" y="95"  width="30" height="26" rx="6"/>
+    <rect x="478" y="154" width="30" height="26" rx="6"/>
+    <rect x="478" y="213" width="30" height="26" rx="6"/>
+    <rect x="478" y="273" width="30" height="26" rx="6"/>
+    <rect x="478" y="332" width="30" height="26" rx="6"/>
+    <rect x="478" y="391" width="30" height="26" rx="6"/>
+  </g>
+
+  <!-- Main Deep-Emerald Crystal Die Body -->
+  <rect x="28" y="28" width="456" height="456" rx="78" fill="url(#chipBg)" stroke="url(#chipRim)" stroke-width="9"/>
+
+  <!-- Internal Translucent Crystal Glass Layers -->
+  <g clip-path="url(#dieInnerClip)">
+    <rect x="28" y="28" width="456" height="456" fill="url(#centerBacklight)"/>
+    <rect x="28" y="28" width="456" height="456" fill="url(#cornerGlow)"/>
+    <rect x="28" y="28" width="456" height="456" fill="url(#glassRefraction)"/>
+
+    <!-- Precision Silicon Micro-Grid -->
+    <g stroke="#6ee7b7" stroke-opacity="0.055" stroke-width="1.2">
+      <line x1="136" y1="28" x2="136" y2="484"/>
+      <line x1="256" y1="28" x2="256" y2="484"/>
+      <line x1="376" y1="28" x2="376" y2="484"/>
+      <line x1="28" y1="136" x2="484" y2="136"/>
+      <line x1="28" y1="256" x2="484" y2="256"/>
+      <line x1="28" y1="376" x2="484" y2="376"/>
+    </g>
+
+    <!-- Frosted Inner Silicon Wafer Frame -->
+    <rect x="52" y="52" width="408" height="408" rx="56" fill="url(#waferFill)" stroke="url(#waferBorder)" stroke-width="2.2"/>
+
+    <!-- Authentic IC Pin-1 Gold-Trimmed Orientation Ring (Top-Left Wafer Corner) -->
+    <circle cx="84" cy="84" r="6" fill="#062c18" stroke="#fde047" stroke-opacity="0.72" stroke-width="2"/>
+
+    <!-- Smooth Top Crystal Glass Horizon Reflection -->
+    <rect x="34" y="33" width="444" height="184" rx="72" fill="url(#topHorizonGlass)"/>
+  </g>
+
+  <!-- Symmetrical Luminous Etched 8085 Silicon Bus Architecture (Top-Left & Bottom-Right) -->
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Soft Neon Aura -->
+    <g stroke="#34d399" stroke-opacity="0.22" stroke-width="9">
+      <!-- Top-Left Address/Data Bus -->
+      <path d="M 88,116 H 168 L 198,146 H 254"/>
+      <path d="M 88,150 H 144 L 172,178 H 208"/>
+      <path d="M 88,184 H 120 L 140,204"/>
+      <!-- Bottom-Right Symmetrical Control/Clock Bus -->
+      <path d="M 424,396 H 344 L 314,366 H 264"/>
+      <path d="M 424,362 H 368 L 340,334 H 310"/>
+      <path d="M 424,328 H 392 L 372,308"/>
+    </g>
+
+    <!-- Razor-Sharp Core Bus Lines -->
+    <g stroke="url(#traceNeon)" stroke-width="3.2">
+      <path d="M 88,116 H 168 L 198,146 H 254"/>
+      <path d="M 88,150 H 144 L 172,178 H 208"/>
+      <path d="M 88,184 H 120 L 140,204"/>
+      <path d="M 424,396 H 344 L 314,366 H 264"/>
+      <path d="M 424,362 H 368 L 340,334 H 310"/>
+      <path d="M 424,328 H 392 L 372,308"/>
+    </g>
+
+    <!-- Glowing Jewel Via Pads -->
+    <g fill="#34d399" fill-opacity="0.28">
+      <circle cx="88"  cy="116" r="8.5"/>
+      <circle cx="88"  cy="150" r="8.5"/>
+      <circle cx="88"  cy="184" r="8.5"/>
+      <circle cx="254" cy="146" r="6.5"/>
+      <circle cx="424" cy="396" r="8.5"/>
+      <circle cx="424" cy="362" r="8.5"/>
+      <circle cx="424" cy="328" r="8.5"/>
+      <circle cx="264" cy="366" r="6.5"/>
+    </g>
+    <g fill="#a7f3d0">
+      <circle cx="88"  cy="116" r="4.6"/>
+      <circle cx="88"  cy="150" r="4.6"/>
+      <circle cx="88"  cy="184" r="4.6"/>
+      <circle cx="254" cy="146" r="3.6"/>
+      <circle cx="424" cy="396" r="4.6"/>
+      <circle cx="424" cy="362" r="4.6"/>
+      <circle cx="424" cy="328" r="4.6"/>
+      <circle cx="264" cy="366" r="3.6"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="88"  cy="116" r="2"/>
+      <circle cx="88"  cy="150" r="2"/>
+      <circle cx="88"  cy="184" r="2"/>
+      <circle cx="424" cy="396" r="2"/>
+      <circle cx="424" cy="362" r="2"/>
+      <circle cx="424" cy="328" r="2"/>
+    </g>
+  </g>
+
+  <!-- 1947 Type-1 AK-47 Prototype Centerpiece (Balanced & Scaled Cleanly Across the Emerald Die) -->
+  <g transform="translate(256, 258) scale(1.03) rotate(-27) translate(-259, -250)" stroke-linejoin="round" stroke-linecap="round">
+
+    <!-- Deep 3D Glass Floating Shadow + Crisp Contrast Halo -->
+    <g fill="#010b05" stroke="#010b05" stroke-width="24" opacity="0.46" transform="translate(-5, 11)">
+      <path d="M 24,254 L 116,238 L 152,232 L 156,214 Q 224,207 294,215 L 298,204 L 318,204 L 320,212 L 392,212 L 404,223 L 454,223 L 463,184 L 474,184 L 477,221 L 490,221 L 490,237 L 474,237 L 472,243 L 388,243 L 383,258 L 296,262 L 285,262 C 290,308 307,348 330,376 L 286,395 C 257,358 240,313 235,264 L 231,292 L 198,292 L 198,266 L 177,346 L 147,338 L 169,264 L 148,264 L 30,326 Z"/>
+    </g>
+    <g fill="#03150b" stroke="#03150b" stroke-width="11" opacity="0.86">
+      <path d="M 24,254 L 116,238 L 152,232 L 156,214 Q 224,207 294,215 L 298,204 L 318,204 L 320,212 L 392,212 L 404,223 L 454,223 L 463,184 L 474,184 L 477,221 L 490,221 L 490,237 L 474,237 L 472,243 L 388,243 L 383,258 L 296,262 L 285,262 C 290,308 307,348 330,376 L 286,395 C 257,358 240,313 235,264 L 231,292 L 198,292 L 198,266 L 177,346 L 147,338 L 169,264 L 148,264 L 30,326 Z"/>
+    </g>
+
+    <!-- Cleaning Rod, Cold-Hammered Barrel & Muzzle Nut -->
+    <rect x="386" y="237" width="86" height="5.5" rx="2" fill="#bad2e8" stroke="#06140d" stroke-width="2.4"/>
+    <rect x="382" y="222" width="100" height="13" rx="2" fill="url(#steelBody)" stroke="#06140d" stroke-width="3.4"/>
+    <line x1="386" y1="225.5" x2="478" y2="225.5" stroke="#f5faff" stroke-width="1.8" opacity="0.72"/>
+    <rect x="479" y="220" width="12" height="17" rx="2.5" fill="url(#steelBody)" stroke="#06140d" stroke-width="3"/>
+
+    <!-- 1947 Hooded Front Sight Block (FSB) -->
+    <path d="M 452,223 L 462,183 L 474,183 L 477,223 Z" fill="url(#steelBody)" stroke="#06140d" stroke-width="3.4"/>
+    <circle cx="468" cy="193" r="4.2" fill="#09381f"/>
+
+    <!-- 45-Degree Gas Block & Fluted Gas Tube -->
+    <path d="M 372,211 L 391,211 L 405,223 L 405,236 L 384,236 L 372,226 Z" fill="url(#steelBody)" stroke="#06140d" stroke-width="3.4"/>
+    <rect x="316" y="211" width="60" height="15" rx="2" fill="url(#steelBody)" stroke="#06140d" stroke-width="3"/>
+
+    <!-- Rear Sight Block & Tangent Sight Leaf -->
+    <path d="M 295,204 L 319,204 L 321,228 L 295,228 Z" fill="url(#steelBody)" stroke="#06140d" stroke-width="3.4"/>
+    <line x1="293" y1="203" x2="323" y2="201" stroke="#f5faff" stroke-width="4.2"/>
+
+    <!-- Two-Piece 1947 Lacquered Wooden Handguard -->
+    <path d="M 319,212 L 373,212 L 375,226 L 319,226 Z" fill="url(#wood1947)" stroke="#06140d" stroke-width="3"/>
+    <line x1="324" y1="216" x2="369" y2="216" stroke="#ffecd0" stroke-width="2" opacity="0.72"/>
+    <path d="M 296,229 L 389,229 L 383,257 Q 342,262 296,261 Z" fill="url(#wood1947)" stroke="#06140d" stroke-width="3.5"/>
+    <line x1="304" y1="235.5" x2="381" y2="234.5" stroke="#ffecd0" stroke-width="2.8" opacity="0.82"/>
+    <line x1="306" y1="251" x2="376" y2="250" stroke="#471a03" stroke-width="2" opacity="0.48"/>
+
+    <!-- Curved 30-Round Steel Magazine with Stamped Reinforcing Ribs & Emerald Rim Bounce -->
+    <path d="M 236,261 L 285,261 C 290,307 307,347 330,376 L 286,395 C 257,358 240,312 236,261 Z"
+          fill="url(#steelReceiver)" stroke="#06140d" stroke-width="4"/>
+    <path d="M 248,268 C 253,312 268,350 291,382" fill="none" stroke="#d9ebfc" stroke-width="3" opacity="0.76"/>
+    <path d="M 263,268 C 268,309 283,345 305,375" fill="none" stroke="#92adc8" stroke-width="2.3" opacity="0.56"/>
+    <path d="M 277,268 C 282,306 297,340 318,369" fill="none" stroke="#34d399" stroke-width="2" opacity="0.38"/>
+
+    <!-- Trigger Guard & Curved Trigger -->
+    <path d="M 197,262 V 291 H 229 L 234,262" fill="none" stroke="#94aec8" stroke-width="5.5"/>
+    <path d="M 213,264 Q 208,279 216,285" fill="none" stroke="#f5faff" stroke-width="4.2"/>
+
+    <!-- 1947 Wooden Pistol Grip -->
+    <path d="M 171,262 L 198,262 L 178,345 Q 175,351 166,349 L 148,342 Q 143,339 146,330 Z"
+          fill="url(#wood1947)" stroke="#06140d" stroke-width="3.8"/>
+    <line x1="178" y1="272" x2="161" y2="338" stroke="#ffecd0" stroke-width="2.6" opacity="0.72"/>
+    <line x1="186" y1="273" x2="171" y2="339" stroke="#471a03" stroke-width="2" opacity="0.45"/>
+
+    <!-- Stamped Steel Receiver & Ribbed Top Dust Cover -->
+    <path d="M 154,214 Q 224,206 295,215 L 296,228 L 151,228 Z" fill="url(#steelBody)" stroke="#06140d" stroke-width="3.5"/>
+    <path d="M 162,216 Q 224,210 288,217" fill="none" stroke="#ffffff" stroke-width="2.2" opacity="0.78"/>
+    <path d="M 150,226 L 296,226 L 296,263 L 148,263 Z" fill="url(#steelReceiver)" stroke="#06140d" stroke-width="3.8"/>
+    <line x1="155" y1="231" x2="291" y2="231" stroke="#e4f1fd" stroke-width="2.2" opacity="0.68"/>
+    <line x1="153" y1="258.5" x2="291" y2="258.5" stroke="#34d399" stroke-width="1.8" opacity="0.34"/>
+
+    <!-- Magazine-Well Lightening Dimple, Fire Selector Lever & Chrome Bolt Carrier -->
+    <rect x="236" y="239" width="38" height="9" rx="4.5" fill="#0f1821" stroke="#a3bdd6" stroke-width="1.8"/>
+    <line x1="182" y1="243" x2="227" y2="241" stroke="#c8def2" stroke-width="3.8"/>
+    <circle cx="182" cy="243" r="4.5" fill="#f5faff"/>
+    <rect x="254" y="219.5" width="35" height="7.5" rx="3.5" fill="#ffffff" stroke="#2c3e50" stroke-width="1.2"/>
+
+    <!-- 1947 Downward-Angled Lacquered Wooden Buttstock & Steel Buttplate -->
+    <path d="M 151,231 L 148,263 L 31,325 L 25,253 L 116,237 Z"
+          fill="url(#wood1947)" stroke="#06140d" stroke-width="4"/>
+    <path d="M 31,325 L 24,322 L 20,255 L 27,253 Z" fill="url(#steelBody)" stroke="#06140d" stroke-width="3"/>
+    <path d="M 36,259 L 142,240" fill="none" stroke="#ffecd0" stroke-width="3.8" opacity="0.82"/>
+    <path d="M 38,312 L 141,257" fill="none" stroke="#471a03" stroke-width="2.6" opacity="0.48"/>
+  </g>
+
+  <!-- Razor-Sharp Outer Crystal Glass Specular Rim Highlight -->
+  <rect x="33" y="33" width="446" height="446" rx="74" fill="none" stroke="url(#glassSpecularEdge)" stroke-width="2.4"/>
+</svg>
