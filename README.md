@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="pixmaps/gnusim8085.svg" alt="ZT47-8085-Sim Logo" width="136" height="136" />
+<img src="pixmaps/gnusim8085.png" alt="ZT47-8085-Sim Logo" width="136" height="136" />
 
 # ZT47-8085-Sim
 
