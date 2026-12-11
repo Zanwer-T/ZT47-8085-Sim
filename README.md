@@ -90,11 +90,11 @@ chmod +x ZT47-8085-Sim-macOS-Installer.command
 
 ## Workbench Highlights
 
-| Source Editor & Execution Trace | Live Registers, Flags & Memory |
+| ZT47 Emerald Workbench & Live Execution Trace | Pure `#000000` Pitch-Black High Contrast Mode |
 | :---: | :---: |
-| ![Editor & Trace](doc/help/editor.png) | ![Registers & Flags](doc/help/registers_flag.png) |
-| **Assembler Machine-Code Listing** | **2-Click Visual 8085 Keypad** |
-| ![Assembler Listing](doc/help/assembler_listing.png) | ![8085 Keypad](doc/help/tab_keypad.png) |
+| ![ZT47 Emerald Workbench](docs/showcase_zt47.png) | ![Pitch-Black High Contrast](docs/showcase_contrast.png) |
+| **Two-Pass Machine-Code Listing & 64 KB RAM Watch** | **Cross-Platform Dark-Emerald Setup Wizard** |
+| ![Assembler Listing & 64 KB Memory](docs/showcase_debugger.png) | ![Cross-Platform Setup Wizard](docs/showcase_installer.png) |
 
 ---
 
