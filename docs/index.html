@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="darkreader-lock" />
+  <title>ZT47-8085-Sim — Modern Intel 8085 Microprocessor Studio for Windows, Linux &amp; macOS</title>
+  <meta name="description" content="Fast two-pass Intel 8085 macro assembler, live register &amp; bus debugger, 17 editor themes with theme-synced titlebars, and native dark-emerald glassy installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <style>
+    :root {
+      --bg-deep: #030d08;
+      --bg-mid: #061810;
+      --glass-bg: rgba(9, 32, 22, 0.72);
+      --glass-strong: rgba(11, 39, 27, 0.88);
+      --glass-border: rgba(52, 211, 153, 0.22);
+      --glass-border-bright: rgba(110, 231, 183, 0.42);
+      --emerald-500: #10b981;
+      --emerald-600: #059669;
+      --emerald-400: #34d399;
+      --emerald-300: #6ee7b7;
+      --text-main: #f0fdf4;
+      --text-soft: #bbf7d0;
+      --text-muted: #86b8a0;
+      --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 14% 12%, rgba(16, 185, 129, 0.18), transparent 40%),
+        radial-gradient(circle at 86% 18%, rgba(5, 150, 105, 0.16), transparent 42%),
+        radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.10), transparent 50%),
+        linear-gradient(180deg, #030d08 0%, #05150e 48%, #030c08 100%);
+      background-attachment: fixed;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Subtle PCB Circuit Grid Overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(52, 211, 153, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(52, 211, 153, 0.035) 1px, transparent 1px);
+      background-size: 42px 42px;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Sticky Glass Navbar */
+    .navbar-wrap {
+      position: sticky;
+      top: 16px;
+      z-index: 100;
+      padding: 16px 24px 0;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 20px;
+      background: rgba(6, 23, 16, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-main);
+      font-weight: 800;
+      font-size: 1.08rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.35));
+    }
+
+    .ver-pill {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--emerald-300);
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+      transition: color 0.18s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-main);
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 11px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid var(--glass-border-bright);
+      color: var(--text-main) !important;
+      font-weight: 700 !important;
+      transition: all 0.2s ease;
+    }
+
+    .nav-cta:hover {
+      background: rgba(16, 185, 129, 0.28);
+      transform: translateY(-1px);
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 58px 0 44px;
+    }
+
+    .hero-card {
+      display: grid;
+      grid-template-columns: 1.32fr 0.68fr;
+      gap: 36px;
+      align-items: center;
+      padding: 48px;
+      background: linear-gradient(145deg, rgba(9, 35, 24, 0.86), rgba(5, 20, 13, 0.92));
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border);
+      border-radius: 28px;
+      box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.13);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      color: var(--emerald-300);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.2rem, 4.1vw, 3.35rem);
+      line-height: 1.12;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: var(--text-main);
+      margin-bottom: 18px;
+    }
+
+    .hero h1 .accent {
+      color: var(--emerald-300);
+    }
+
+    .hero-sub {
+      font-size: 1.08rem;
+      color: var(--text-muted);
+      max-width: 620px;
+      margin-bottom: 28px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 26px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      border: 1px solid #6ee7b7;
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 800;
+      text-decoration: none;
+      box-shadow: 0 10px 28px rgba(16, 185, 129, 0.35);
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px rgba(16, 185, 129, 0.5);
+      filter: brightness(1.06);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 22px;
+      border-radius: 14px;
+      background: rgba(12, 43, 29, 0.78);
+      border: 1px solid var(--glass-border-bright);
+      color: var(--text-main);
+      font-size: 0.98rem;
+      font-weight: 700;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(16, 61, 41, 0.92);
+      transform: translateY(-2px);
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      background: rgba(7, 26, 18, 0.75);
+      border: 1px solid rgba(52, 211, 153, 0.2);
+      padding: 6px 13px;
+      border-radius: 10px;
+    }
+
+    .hero-logo-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .logo-pedestal {
+      width: 230px;
+      height: 230px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 38px;
+      background: radial-gradient(circle at 35% 25%, rgba(16, 185, 129, 0.25), rgba(4, 18, 12, 0.92));
+      border: 1px solid var(--glass-border-bright);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.6),
+        0 0 48px rgba(16, 185, 129, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      padding: 24px;
+    }
+
+    .logo-pedestal img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
+    }
+
+    .platform-mini {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* Section Headers */
+    section {
+      padding: 46px 0;
+    }
+
+    .section-head {
+      margin-bottom: 28px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(1.65rem, 2.8vw, 2.2rem);
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .section-head p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 720px;
+    }
+
+    /* Download Cards Grid */
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .dl-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 26px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .dl-card:hover,
+    .dl-card.recommended {
+      border-color: var(--emerald-400);
+      transform: translateY(-3px);
+    }
+
+    .dl-top {
+      margin-bottom: 20px;
+    }
+
+    .os-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--emerald-300);
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .dl-card h3 {
+      font-size: 1.32rem;
+      color: var(--text-main);
+      margin-bottom: 8px;
+    }
+
+    .dl-card p {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .dl-list {
+      list-style: none;
+      font-size: 0.86rem;
+      color: var(--text-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dl-list li::before {
+      content: "✓ ";
+      color: var(--emerald-400);
+      font-weight: 800;
+    }
+
+    .dl-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #10b981, #059669);
+      border: 1px solid #34d399;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.95rem;
+      text-decoration: none;
+      margin-top: 16px;
+      transition: filter 0.18s ease;
+    }
+
+    .dl-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .code-mini {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: rgba(3, 12, 8, 0.85);
+      border: 1px solid rgba(52, 211, 153, 0.18);
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--emerald-300);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* Interactive Live Theme Studio */
+    .studio-wrap {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .theme-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-bottom: 20px;
+    }
+
+    .theme-btn {
+      cursor: pointer;
+      padding: 8px 14px;
+      border-radius: 11px;
+      border: 1px solid rgba(52, 211, 153, 0.24);
+      background: rgba(5, 19, 13, 0.85);
+      color: var(--text-soft);
+      font-size: 0.85rem;
+      font-weight: 700;
+      transition: all 0.16s ease;
+    }
+
+    .theme-btn:hover,
+    .theme-btn.active {
+      background: linear-gradient(180deg, #10b981, #059669);
+      color: #ffffff;
+      border-color: #6ee7b7;
+    }
+
+    .mock-window {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #1c593b;
+      transition: all 0.22s ease;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+    }
+
+    .mock-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 16px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.22);
+      transition: all 0.22s ease;
+    }
+
+    .mock-title-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .mock-title-left img {
+      width: 18px;
+      height: 18px;
+    }
+
+    .mock-dots {
+      display: flex;
+      gap: 7px;
+    }
+
+    .mock-dots span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+      opacity: 0.75;
+    }
+
+    .mock-body {
+      display: grid;
+      grid-template-columns: 1.45fr 0.85fr;
+      min-height: 270px;
+      transition: all 0.22s ease;
+    }
+
+    .mock-editor {
+      padding: 18px;
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.75;
+      border-right: 1px solid rgba(128, 128, 128, 0.2);
+    }
+
+    .code-line {
+      display: flex;
+      gap: 14px;
+      padding: 1px 8px;
+      border-radius: 6px;
+    }
+
+    .ln {
+      opacity: 0.52;
+      user-select: none;
+      width: 24px;
+      text-align: right;
+    }
+
+    .mock-inspector {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .reg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .reg-box {
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(128, 128, 128, 0.25);
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.82rem;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Feature Grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .feat-card {
+      padding: 24px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+    }
+
+    .feat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      margin-bottom: 14px;
+    }
+
+    .feat-card h3 {
+      font-size: 1.12rem;
+      color: var(--text-main);
+      margin-bottom: 8px;
+    }
+
+    .feat-card p {
+      font-size: 0.91rem;
+      color: var(--text-muted);
+    }
+
+    /* Shortcuts Strip */
+    .kbd-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    .kbd-card {
+      padding: 14px 16px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kbd-card span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    kbd {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      color: var(--emerald-300);
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 44px;
+      padding: 32px 0 48px;
+      border-top: 1px solid rgba(52, 211, 153, 0.15);
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    footer a {
+      color: var(--emerald-300);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    @media (max-width: 960px) {
+      .hero-card {
+        grid-template-columns: 1fr;
+        padding: 32px 24px;
+        text-align: left;
+      }
+      .dl-grid,
+      .feat-grid {
+        grid-template-columns: 1fr;
+      }
+      .mock-body {
+        grid-template-columns: 1fr;
+      }
+      .kbd-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="navbar-wrap">
+    <nav class="navbar">
+      <a href="#" class="brand">
+        <img src="logo.svg" alt="ZT47-8085-Sim Chip Logo" />
+        <span>ZT47-8085-Sim</span>
+        <span class="ver-pill">v1.4.1</span>
+      </a>
+      <div class="nav-links">
+        <a href="#downloads">Installers</a>
+        <a href="#theme-studio">17 Themes</a>
+        <a href="#features">Architecture</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="userguide.htm">Interactive Guide &amp; Tour</a>
+        <a href="https://github.com" id="nav-repo-link" class="nav-cta">GitHub Release</a>
+      </div>
+    </nav>
+  </div>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-card">
+        <div>
+          <div class="eyebrow">Intel 8085 Microprocessor Studio</div>
+          <h1>Assemble, Trace &amp; Debug in <span class="accent">Crystal Clarity.</span></h1>
+          <p class="hero-sub">
+            ZT47-8085-Sim unites a blazing-fast two-pass Intel 8085 macro assembler, dark-green highlighted source editor, live register &amp; flag inspector cards, 64&nbsp;KB memory watchpoints, and 17 theme-synced workspaces across Windows, Linux, and macOS.
+          </p>
+          <div class="hero-actions">
+            <a href="#downloads" id="hero-primary-dl" class="btn-primary">
+              <span>Download Installer (v1.4.1)</span>
+            </a>
+            <a href="userguide.htm#options-tour" class="btn-secondary">
+              <span>Launch Interactive Options Tour</span>
+            </a>
+          </div>
+          <div class="hero-badges">
+            <span class="badge">⚡ Two-Pass 8085 Macro Assembler</span>
+            <span class="badge">🟢 Dark-Green Highlights &amp; ZT47 Theme</span>
+            <span class="badge">🖤 Pure #000000 Pitch-Black High Contrast</span>
+            <span class="badge">🖥️ Windows • Linux (.deb/.rpm) • macOS</span>
+          </div>
+        </div>
+        <div class="hero-logo-stage">
+          <div class="logo-pedestal">
+            <img src="logo.svg" alt="ZT47-8085-Sim Emerald IC Chip Icon" />
+          </div>
+          <div class="platform-mini">Free &amp; Open Source • GNU GPL-2.0+</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cross-Platform Downloads -->
+    <section id="downloads">
+      <div class="section-head">
+        <h2>Native Graphical Installers for Every Platform</h2>
+        <p>Every platform ships with the dark-emerald glassy 4-step Setup Wizard, clean uninstaller, 17 editor themes, 10 sample 8085 programs, and offline HTML User Guide.</p>
+      </div>
+      <div class="dl-grid">
+        <!-- Windows -->
+        <div class="dl-card" id="card-windows">
+          <div class="dl-top">
+            <span class="os-tag">Windows 10 / 11 • x64</span>
+            <h3>Windows Setup (.exe)</h3>
+            <p>Standalone 64-bit dark-emerald WPF Setup Wizard &amp; Uninstaller with bundled GTK3 runtime — zero external dependencies.</p>
+            <ul class="dl-list">
+              <li>Current User or All Users (UAC) scope</li>
+              <li>Start Menu, Desktop &amp; .asm file association</li>
+              <li>Theme-synced Windows 11 DWM titlebar</li>
+            </ul>
+          </div>
+          <div>
+            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (20.6 MB)</a>
+            <div class="code-mini">ZT47-8085-Sim-Installer.exe /SILENT</div>
+          </div>
+        </div>
+
+        <!-- Linux -->
+        <div class="dl-card" id="card-linux">
+          <div class="dl-top">
+            <span class="os-tag">Linux • GTK3 / .deb / .rpm</span>
+            <h3>Linux Setup (.run / .deb / .rpm)</h3>
+            <p>Self-extracting GTK3 dark-emerald Setup Wizard supporting rootless <code>~/.local</code> install or native <code>.deb</code> &amp; <code>.rpm</code> package generation.</p>
+            <ul class="dl-list">
+              <li>Ubuntu / Debian (.deb) &amp; Fedora / RHEL (.rpm)</li>
+              <li>Multi-size hicolor dock icons &amp; .desktop launcher</li>
+              <li>X11 &amp; Wayland theme-synced dark/light top bar</li>
+            </ul>
+          </div>
+          <div>
+            <a href="#downloads" data-asset="ZT47-8085-Sim-Linux-Installer.run" class="dl-btn asset-link">Download Linux .run Wizard</a>
+            <div class="code-mini">chmod +x ZT47-8085-Sim-Linux-Installer.run &amp;&amp; ./ZT47-8085-Sim-Linux-Installer.run</div>
+          </div>
+        </div>
+
+        <!-- macOS -->
+        <div class="dl-card" id="card-macos">
+          <div class="dl-top">
+            <span class="os-tag">macOS • Apple Silicon &amp; Intel</span>
+            <h3>macOS Setup (.command / .pkg / .dmg)</h3>
+            <p>Finder double-clickable dark-emerald Setup Wizard building signed <code>ZT47-8085-Sim.app</code>, native <code>.pkg</code> wizard &amp; <code>.dmg</code> image.</p>
+            <ul class="dl-list">
+              <li>Crisp Retina 512px .icns chip icon</li>
+              <li>Cocoa NSWindow theme-synced RGB titlebar</li>
+              <li>Installs to /Applications or ~/Applications</li>
+            </ul>
+          </div>
+          <div>
+            <a href="#downloads" data-asset="ZT47-8085-Sim-macOS-Installer.command" class="dl-btn asset-link">Download macOS Setup</a>
+            <div class="code-mini">./ZT47-8085-Sim-macOS-Installer.command --build-pkg-dmg</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Interactive 17-Theme Preview Studio -->
+    <section id="theme-studio">
+      <div class="section-head">
+        <h2>17 Built-In Themes with Dynamic Titlebar Sync</h2>
+        <p>Click any preset below to preview how ZT47-8085-Sim synchronizes the native OS window titlebar, editor syntax scheme, dark-green execution trace highlight, and live CPU register cards.</p>
+      </div>
+      <div class="studio-wrap">
+        <div class="theme-pills" id="theme-pills">
+          <button class="theme-btn active" data-theme="zt47">ZT47 (Emerald Glass)</button>
+          <button class="theme-btn" data-theme="contrast">High Contrast (Pure Black + Green)</button>
+          <button class="theme-btn" data-theme="dark">Dark (Dark-Green Highlights)</button>
+          <button class="theme-btn" data-theme="light">Light (Dark-Green Highlights)</button>
+          <button class="theme-btn" data-theme="midnight">Midnight Blue</button>
+          <button class="theme-btn" data-theme="amber">Amber Terminal</button>
+          <button class="theme-btn" data-theme="phosphor">Phosphor Green</button>
+          <button class="theme-btn" data-theme="solarized">Solarized Light</button>
+        </div>
+
+        <div class="mock-window" id="mock-win">
+          <div class="mock-titlebar" id="mock-tb">
+            <div class="mock-title-left">
+              <img src="logo.svg" alt="" />
+              <span id="mock-title-text">ZT47-8085-Sim — accumulator_loop.asm (Theme: ZT47)</span>
+            </div>
+            <div class="mock-dots">
+              <span style="background:#34d399;"></span>
+              <span style="background:#fbbf24;"></span>
+              <span style="background:#f87171;"></span>
+            </div>
+          </div>
+          <div class="mock-body" id="mock-body">
+            <div class="mock-editor" id="mock-ed">
+              <div class="code-line"><span class="ln">01</span><span><strong class="kw">; 8085 Block Sum Routine</strong></span></div>
+              <div class="code-line"><span class="ln">02</span><span><span class="op">LXI</span> H, 2050H &nbsp;&nbsp;<span class="cm">; Pointer to data block</span></span></div>
+              <div class="code-line"><span class="ln">03</span><span><span class="op">MVI</span> C, 08H &nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Byte counter = 8</span></span></div>
+              <div class="code-line"><span class="ln">04</span><span><span class="op">XRA</span> A &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Clear Accumulator</span></span></div>
+              <div class="code-line" id="mock-trace-line"><span class="ln">05</span><span>LOOP: <span class="op">ADD</span> M &nbsp;&nbsp;&nbsp;<span class="cm">; ← Active Execution Trace (PC = 0806H)</span></span></div>
+              <div class="code-line"><span class="ln">06</span><span><span class="op">INX</span> H &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Advance HL pointer</span></span></div>
+              <div class="code-line"><span class="ln">07</span><span><span class="op">DCR</span> C &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Decrement loop count</span></span></div>
+              <div class="code-line"><span class="ln">08</span><span><span class="op">JNZ</span> LOOP &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Repeat until Z = 1</span></span></div>
+              <div class="code-line"><span class="ln">09</span><span><span class="op">HLT</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm">; Stop CPU cleanly</span></span></div>
+            </div>
+            <div class="mock-inspector" id="mock-insp">
+              <div style="font-weight:800;font-size:0.86rem;letter-spacing:0.04em;">LIVE CPU REGISTERS &amp; FLAGS</div>
+              <div class="reg-grid">
+                <div class="reg-box" id="mock-changed-reg"><span>ACC (A)</span><strong>3EH</strong></div>
+                <div class="reg-box"><span>BC</span><strong>0005H</strong></div>
+                <div class="reg-box"><span>DE</span><strong>0000H</strong></div>
+                <div class="reg-box"><span>HL</span><strong>2053H</strong></div>
+                <div class="reg-box"><span>PC</span><strong>0806H</strong></div>
+                <div class="reg-box"><span>SP</span><strong>FFFFH</strong></div>
+              </div>
+              <div class="reg-box" style="justify-content:space-around;font-weight:700;">
+                <span>S:0</span><span>Z:0</span><span>AC:1</span><span>P:1</span><span>CY:0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Features -->
+    <section id="features">
+      <div class="section-head">
+        <h2>Built for University Labs &amp; Systems Engineers</h2>
+        <p>Every panel is engineered to make 8085 instruction timing, bus state transitions, and machine-code assembly transparent.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="feat-card">
+          <div class="feat-icon">⚡</div>
+          <h3>Two-Pass Macro Assembler</h3>
+          <p>Supports <code>EQU</code>, <code>DB</code>, <code>DS</code>, <code>ORG</code>, symbolic labels, hex/binary/decimal literals, and one-click machine-code listing generation with exact address &amp; opcode columns.</p>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">🟢</div>
+          <h3>Live Register &amp; Flag Diffing</h3>
+          <p>Every single-step highlights the exact registers and PSW flags (<code>S</code>, <code>Z</code>, <code>AC</code>, <code>P</code>, <code>CY</code>) mutated by the instruction in crisp emerald contrast.</p>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">🧭</div>
+          <h3>Step In, Step Over &amp; Trace</h3>
+          <p>Toggle breakpoints on any source line, step into or over <code>CALL</code> subroutines, and inspect bounded instruction execution history.</p>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">🧮</div>
+          <h3>64 KB Memory &amp; 256 I/O Ports</h3>
+          <p>Inspect and batch-write hexadecimal or decimal blocks directly into the 64&nbsp;KB RAM space and 256 I/O port addresses during live debugging.</p>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">⌨️</div>
+          <h3>2-Click 8085 Opcode Keypad</h3>
+          <p>Insert valid Intel 8085 instructions and operand registers visually without memorizing every mnemonic while learning assembly.</p>
+        </div>
+        <div class="feat-card">
+          <div class="feat-icon">📘</div>
+          <h3>Offline Interactive HTML Guide</h3>
+          <p>Press <code>F1</code> anytime to open the built-in dark-emerald documentation, filterable pro tips, 8085 idioms cheat-sheet, and 7-stop interactive options tour.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Keyboard Shortcuts -->
+    <section id="shortcuts">
+      <div class="section-head">
+        <h2>Essential Workbench Shortcuts</h2>
+        <p>Keep your hands on the keyboard from first assembly to final breakpoint inspection.</p>
+      </div>
+      <div class="kbd-grid">
+        <div class="kbd-card"><span>Assemble Program</span><kbd>F8</kbd></div>
+        <div class="kbd-card"><span>Assemble &amp; Execute</span><kbd>F9</kbd></div>
+        <div class="kbd-card"><span>Step In Instruction</span><kbd>F5</kbd></div>
+        <div class="kbd-card"><span>Step Over CALL</span><kbd>F6</kbd></div>
+        <div class="kbd-card"><span>Step Out Subroutine</span><kbd>F7</kbd></div>
+        <div class="kbd-card"><span>Toggle Breakpoint</span><kbd>Ctrl + B</kbd></div>
+        <div class="kbd-card"><span>Assembler Listing</span><kbd>Ctrl + L</kbd></div>
+        <div class="kbd-card"><span>Reset All CPU State</span><kbd>Ctrl + R</kbd></div>
+        <div class="kbd-card"><span>Zoom Editor Font</span><kbd>Ctrl + Scroll</kbd></div>
+        <div class="kbd-card"><span>Interactive Guide</span><kbd>F1</kbd></div>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        <strong>ZT47-8085-Sim v1.4.1</strong> • Licensed under GNU GPL-2.0-or-later • Built upon GNUSim8085
+      </div>
+      <div style="display:flex;gap:20px;">
+        <a href="userguide.htm">Full User Guide &amp; Options Tour</a>
+        <a href="https://github.com" id="footer-repo-link">GitHub Repository</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      // 1. Dynamically resolve GitHub repository & release download URLs on GitHub Pages
+      var host = window.location.hostname || "";
+      var pathParts = (window.location.pathname || "/").split("/").filter(Boolean);
+      var repoUrl = "https://github.com/Zanwer-T/ZT47-8085-Sim";
+      if (host.endsWith(".github.io")) {
+        var owner = host.replace(".github.io", "");
+        var repo = pathParts.length > 0 ? pathParts[0] : "ZT47-8085-Sim";
+        repoUrl = "https://github.com/" + owner + "/" + repo;
+      }
+
+      var navRepo = document.getElementById("nav-repo-link");
+      var footRepo = document.getElementById("footer-repo-link");
+      if (navRepo && repoUrl !== "https://github.com") navRepo.href = repoUrl + "/releases/latest";
+      if (footRepo && repoUrl !== "https://github.com") footRepo.href = repoUrl;
+
+      var assetLinks = document.querySelectorAll(".asset-link");
+      assetLinks.forEach(function (el) {
+        var file = el.getAttribute("data-asset");
+        if (repoUrl !== "https://github.com" && file) {
+          el.href = repoUrl + "/releases/latest/download/" + file;
+        }
+      });
+
+      // 2. Highlight visitor's OS download card & wire primary hero button
+      var ua = navigator.userAgent || "";
+      var plat = navigator.platform || "";
+      var heroBtn = document.getElementById("hero-primary-dl");
+      if (/Mac/i.test(plat) || /Mac OS/i.test(ua)) {
+        document.getElementById("card-macos").classList.add("recommended");
+        if (heroBtn) {
+          heroBtn.querySelector("span").textContent = "Download for macOS (v1.4.1)";
+          if (repoUrl !== "https://github.com") {
+            heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-macOS-Installer.command";
+          }
+        }
+      } else if (/Linux/i.test(plat) || /Linux/i.test(ua)) {
+        document.getElementById("card-linux").classList.add("recommended");
+        if (heroBtn) {
+          heroBtn.querySelector("span").textContent = "Download for Linux (.run / .deb / .rpm)";
+          if (repoUrl !== "https://github.com") {
+            heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-Linux-Installer.run";
+          }
+        }
+      } else {
+        document.getElementById("card-windows").classList.add("recommended");
+        if (heroBtn) {
+          heroBtn.querySelector("span").textContent = "Download for Windows x64 (.exe)";
+          if (repoUrl !== "https://github.com") {
+            heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-Installer.exe";
+          }
+        }
+      }
+
+      // 3. Interactive 17-Theme Studio Switcher
+      var presets = {
+        zt47: {
+          name: "ZT47",
+          tbBg: "#071b12", tbFg: "#ecfdf5", border: "#1c593b",
+          edBg: "#04110b", edFg: "#ecfdf5", inspBg: "#071b12",
+          traceBg: "#145334", traceFg: "#ecfdf5", op: "#34d399", cm: "#52a882"
+        },
+        contrast: {
+          name: "High Contrast",
+          tbBg: "#000000", tbFg: "#00ff66", border: "#00c853",
+          edBg: "#000000", edFg: "#39ff7a", inspBg: "#000000",
+          traceBg: "#004d1f", traceFg: "#7dffaa", op: "#00ff66", cm: "#00c853"
+        },
+        dark: {
+          name: "Dark",
+          tbBg: "#1e2226", tbFg: "#e8ecee", border: "#3a4046",
+          edBg: "#14171a", edFg: "#e8ecee", inspBg: "#181c20",
+          traceBg: "#164a2e", traceFg: "#ecfdf3", op: "#4ade80", cm: "#8d969e"
+        },
+        light: {
+          name: "Light",
+          tbBg: "#f1f3f5", tbFg: "#1b2226", border: "#b8c0c7",
+          edBg: "#fcfdfd", edFg: "#1b2226", inspBg: "#f4f6f8",
+          traceBg: "#cde8d8", traceFg: "#0b3d22", op: "#145a35", cm: "#5c666d"
+        },
+        midnight: {
+          name: "Midnight Blue",
+          tbBg: "#1b2940", tbFg: "#eaf1ff", border: "#58708f",
+          edBg: "#121c2f", edFg: "#eaf1ff", inspBg: "#162338",
+          traceBg: "#284d72", traceFg: "#f0f8ff", op: "#9dd0ff", cm: "#7e97b8"
+        },
+        amber: {
+          name: "Amber Terminal",
+          tbBg: "#2c2110", tbFg: "#ffe1a0", border: "#946d37",
+          edBg: "#1a1308", edFg: "#ffd98a", inspBg: "#22190b",
+          traceBg: "#553815", traceFg: "#fff1c4", op: "#ffb74d", cm: "#b08848"
+        },
+        phosphor: {
+          name: "Phosphor Green",
+          tbBg: "#132419", tbFg: "#9ef7b2", border: "#3a754d",
+          edBg: "#0b160f", edFg: "#9ef7b2", inspBg: "#102016",
+          traceBg: "#204a30", traceFg: "#e4ffea", op: "#69f0ae", cm: "#579e6e"
+        },
+        solarized: {
+          name: "Solarized Light",
+          tbBg: "#eee8d5", tbFg: "#324c56", border: "#7a8a85",
+          edBg: "#fdf6e3", edFg: "#324c56", inspBg: "#f3ecd8",
+          traceBg: "#d5e7df", traceFg: "#17433e", op: "#268bd2", cm: "#7a8a85"
+        }
+      };
+
+      function applyPreview(key) {
+        var t = presets[key] || presets.zt47;
+        var win = document.getElementById("mock-win");
+        var tb = document.getElementById("mock-tb");
+        var ed = document.getElementById("mock-ed");
+        var insp = document.getElementById("mock-insp");
+        var trace = document.getElementById("mock-trace-line");
+        var reg = document.getElementById("mock-changed-reg");
+        win.style.borderColor = t.border;
+        tb.style.background = t.tbBg;
+        tb.style.color = t.tbFg;
+        document.getElementById("mock-title-text").textContent =
+          "ZT47-8085-Sim — accumulator_loop.asm (Theme: " + t.name + ")";
+        ed.style.background = t.edBg;
+        ed.style.color = t.edFg;
+        insp.style.background = t.inspBg;
+        insp.style.color = t.edFg;
+        trace.style.background = t.traceBg;
+        trace.style.color = t.traceFg;
+        reg.style.background = t.traceBg;
+        reg.style.color = t.traceFg;
+        document.querySelectorAll(".mock-editor .op").forEach(function (n) {
+          n.style.color = t.op;
+          n.style.fontWeight = "800";
+        });
+        document.querySelectorAll(".mock-editor .cm").forEach(function (n) {
+          n.style.color = t.cm;
+        });
+      }
+
+      document.getElementById("theme-pills").addEventListener("click", function (e) {
+        var btn = e.target.closest(".theme-btn");
+        if (!btn) return;
+        document.querySelectorAll(".theme-btn").forEach(function (b) {
+          b.classList.remove("active");
+        });
+        btn.classList.add("active");
+        applyPreview(btn.getAttribute("data-theme"));
+      });
+      applyPreview("zt47");
+    })();
+  </script>
+</body>
+</html>
