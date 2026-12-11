@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-plum" name="Plum" version="1.0">
+  <style name="text" foreground="#f4eafa" background="#211829"/>
+  <style name="selection" foreground="#ffffff" background="#645080"/>
+  <style name="selection-unfocused" foreground="#f4eafa" background="#43334f"/>
+  <style name="cursor" foreground="#e3baff"/>
+  <style name="line-numbers" foreground="#beabd0" background="#31243d"/>
+  <style name="current-line" background="#31243d"/>
+  <style name="bracket-match" foreground="#ffeaff" background="#54345f" bold="true"/>
+  <style name="def:comment" foreground="#beabd0" italic="true"/>
+  <style name="def:keyword" foreground="#e3baff" bold="true"/>
+  <style name="def:type" foreground="#ffc1d2"/>
+  <style name="def:decimal" foreground="#f4d1a1"/>
+  <style name="def:base-n-integer" foreground="#f4d1a1"/>
+  <style name="def:preprocessor" foreground="#9adfda" bold="true"/>
+</style-scheme>

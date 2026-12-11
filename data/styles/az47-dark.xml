@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later
+     AZ47 Dark (Neutral dark surface with Dark-Green highlights & accents) -->
+<style-scheme id="az47-dark" name="AZ47 Dark" version="1.0">
+  <style name="text" foreground="#e8ecee" background="#14171a"/>
+  <style name="selection" foreground="#ffffff" background="#185c37"/>
+  <style name="selection-unfocused" foreground="#e8ecee" background="#223a2d"/>
+  <style name="cursor" foreground="#4ade80"/>
+  <style name="line-numbers" foreground="#8d969e" background="#1b1f23"/>
+  <style name="current-line" background="#1a201d"/>
+  <style name="bracket-match" foreground="#ecfdf3" background="#164a2e" bold="true"/>
+  <style name="def:comment" foreground="#949fa8" italic="true"/>
+  <style name="def:keyword" foreground="#56d98e" bold="true"/>
+  <style name="def:type" foreground="#d6b4e9"/>
+  <style name="def:decimal" foreground="#f2be8f"/>
+  <style name="def:base-n-integer" foreground="#f2be8f"/>
+  <style name="def:preprocessor" foreground="#86efac" bold="true"/>
+</style-scheme>

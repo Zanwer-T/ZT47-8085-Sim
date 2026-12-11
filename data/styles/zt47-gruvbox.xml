@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-gruvbox" name="Gruvbox Warm" version="1.0">
+  <style name="text" foreground="#ebdbb2" background="#1d2021"/>
+  <style name="selection" foreground="#fff8e3" background="#665c54"/>
+  <style name="selection-unfocused" foreground="#ebdbb2" background="#3c3836"/>
+  <style name="cursor" foreground="#fabd2f"/>
+  <style name="line-numbers" foreground="#bdae93" background="#282828"/>
+  <style name="current-line" background="#282828"/>
+  <style name="bracket-match" foreground="#fbf1c7" background="#504945" bold="true"/>
+  <style name="def:comment" foreground="#bdae93" italic="true"/>
+  <style name="def:keyword" foreground="#fabd2f" bold="true"/>
+  <style name="def:type" foreground="#d3869b"/>
+  <style name="def:decimal" foreground="#fe8019"/>
+  <style name="def:base-n-integer" foreground="#fe8019"/>
+  <style name="def:preprocessor" foreground="#b8bb26" bold="true"/>
+</style-scheme>

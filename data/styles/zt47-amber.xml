@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-amber" name="Amber Terminal" version="1.0">
+  <style name="text" foreground="#ffe1a0" background="#19160f"/>
+  <style name="selection" foreground="#fff4d6" background="#674518"/>
+  <style name="selection-unfocused" foreground="#ffe1a0" background="#4d371a"/>
+  <style name="cursor" foreground="#ffd176"/>
+  <style name="line-numbers" foreground="#d0ad72" background="#2c2110"/>
+  <style name="current-line" background="#2c2110"/>
+  <style name="bracket-match" foreground="#fff1c4" background="#553815" bold="true"/>
+  <style name="def:comment" foreground="#cea669" italic="true"/>
+  <style name="def:keyword" foreground="#ffd176" bold="true"/>
+  <style name="def:type" foreground="#ffb286"/>
+  <style name="def:decimal" foreground="#fff1c4"/>
+  <style name="def:base-n-integer" foreground="#fff1c4"/>
+  <style name="def:preprocessor" foreground="#dfd68f" bold="true"/>
+</style-scheme>

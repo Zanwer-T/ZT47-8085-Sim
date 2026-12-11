@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-phosphor" name="Phosphor Green" version="1.0">
+  <style name="text" foreground="#9ef7b2" background="#0c1610"/>
+  <style name="selection" foreground="#04150a" background="#52e385"/>
+  <style name="selection-unfocused" foreground="#9ef7b2" background="#1f3b2a"/>
+  <style name="cursor" foreground="#6dff9e"/>
+  <style name="line-numbers" foreground="#74c989" background="#132419"/>
+  <style name="current-line" background="#132419"/>
+  <style name="bracket-match" foreground="#e4ffea" background="#204a30" bold="true"/>
+  <style name="def:comment" foreground="#70c286" italic="true"/>
+  <style name="def:keyword" foreground="#6dff9e" bold="true"/>
+  <style name="def:type" foreground="#87f0e6"/>
+  <style name="def:decimal" foreground="#d8ff8a"/>
+  <style name="def:base-n-integer" foreground="#d8ff8a"/>
+  <style name="def:preprocessor" foreground="#a6f7c8" bold="true"/>
+</style-scheme>

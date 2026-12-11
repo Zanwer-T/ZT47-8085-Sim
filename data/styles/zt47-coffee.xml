@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-coffee" name="Coffee" version="1.0">
+  <style name="text" foreground="#f7ede4" background="#241b1a"/>
+  <style name="selection" foreground="#fff5ee" background="#735044"/>
+  <style name="selection-unfocused" foreground="#f7ede4" background="#493730"/>
+  <style name="cursor" foreground="#f3b99d"/>
+  <style name="line-numbers" foreground="#c6aba1" background="#342725"/>
+  <style name="current-line" background="#342725"/>
+  <style name="bracket-match" foreground="#fff2e8" background="#633f35" bold="true"/>
+  <style name="def:comment" foreground="#c6aba1" italic="true"/>
+  <style name="def:keyword" foreground="#f3b99d" bold="true"/>
+  <style name="def:type" foreground="#d4c2e9"/>
+  <style name="def:decimal" foreground="#f6d28d"/>
+  <style name="def:base-n-integer" foreground="#f6d28d"/>
+  <style name="def:preprocessor" foreground="#a9dacf" bold="true"/>
+</style-scheme>

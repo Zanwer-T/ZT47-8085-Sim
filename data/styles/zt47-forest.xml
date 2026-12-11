@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-forest" name="Forest" version="1.0">
+  <style name="text" foreground="#e6f2e8" background="#141f18"/>
+  <style name="selection" foreground="#ffffff" background="#376246"/>
+  <style name="selection-unfocused" foreground="#e6f2e8" background="#304936"/>
+  <style name="cursor" foreground="#a8dea9"/>
+  <style name="line-numbers" foreground="#a7beac" background="#203027"/>
+  <style name="current-line" background="#203027"/>
+  <style name="bracket-match" foreground="#edfbe7" background="#3a5441" bold="true"/>
+  <style name="def:comment" foreground="#a7beac" italic="true"/>
+  <style name="def:keyword" foreground="#a8dea9" bold="true"/>
+  <style name="def:type" foreground="#e0b2d3"/>
+  <style name="def:decimal" foreground="#f2c58b"/>
+  <style name="def:base-n-integer" foreground="#f2c58b"/>
+  <style name="def:preprocessor" foreground="#c7d68f" bold="true"/>
+</style-scheme>

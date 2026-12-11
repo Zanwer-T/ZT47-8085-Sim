@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-sepia" name="Paper Sepia" version="1.0">
+  <style name="text" foreground="#2c241b" background="#fbf7ef"/>
+  <style name="selection" foreground="#ffffff" background="#7d4620"/>
+  <style name="selection-unfocused" foreground="#2c241b" background="#e5dac6"/>
+  <style name="cursor" foreground="#7d4620"/>
+  <style name="line-numbers" foreground="#5f5140" background="#efe7d6"/>
+  <style name="current-line" background="#efe7d6"/>
+  <style name="bracket-match" foreground="#23190f" background="#e8d6b9" bold="true"/>
+  <style name="def:comment" foreground="#665744" italic="true"/>
+  <style name="def:keyword" foreground="#8a3b12" bold="true"/>
+  <style name="def:type" foreground="#5c3d6e"/>
+  <style name="def:decimal" foreground="#1f5c6e"/>
+  <style name="def:base-n-integer" foreground="#1f5c6e"/>
+  <style name="def:preprocessor" foreground="#2b5e3b" bold="true"/>
+</style-scheme>

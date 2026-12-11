@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later
+     AZ47 High Contrast (Pitch-Black #000000 with High-Contrast Green Text & Highlights) -->
+<style-scheme id="az47-contrast" name="AZ47 High Contrast" version="1.0">
+  <style name="text" foreground="#39ff7a" background="#000000"/>
+  <style name="selection" foreground="#000000" background="#00e65c"/>
+  <style name="selection-unfocused" foreground="#7dffaa" background="#004d1f"/>
+  <style name="cursor" foreground="#00ff66"/>
+  <style name="line-numbers" foreground="#00c853" background="#000000"/>
+  <style name="current-line" background="#001f0c"/>
+  <style name="bracket-match" foreground="#000000" background="#00ff66" bold="true"/>
+  <style name="def:comment" foreground="#1db954" italic="true"/>
+  <style name="def:keyword" foreground="#7dffaa" bold="true"/>
+  <style name="def:type" foreground="#00ffa2" bold="true"/>
+  <style name="def:decimal" foreground="#b9ff66" bold="true"/>
+  <style name="def:base-n-integer" foreground="#b9ff66" bold="true"/>
+  <style name="def:preprocessor" foreground="#00ff66" bold="true"/>
+</style-scheme>

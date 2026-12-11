@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-nordic" name="Nordic Frost" version="1.0">
+  <style name="text" foreground="#eceff4" background="#1e2430"/>
+  <style name="selection" foreground="#ffffff" background="#3b5b8c"/>
+  <style name="selection-unfocused" foreground="#eceff4" background="#333e52"/>
+  <style name="cursor" foreground="#88c0d0"/>
+  <style name="line-numbers" foreground="#a5b4cb" background="#283040"/>
+  <style name="current-line" background="#283040"/>
+  <style name="bracket-match" foreground="#eff8ff" background="#334d66" bold="true"/>
+  <style name="def:comment" foreground="#9fb0c7" italic="true"/>
+  <style name="def:keyword" foreground="#88c0d0" bold="true"/>
+  <style name="def:type" foreground="#b48ead"/>
+  <style name="def:decimal" foreground="#ebcb8b"/>
+  <style name="def:base-n-integer" foreground="#ebcb8b"/>
+  <style name="def:preprocessor" foreground="#a3be8c" bold="true"/>
+</style-scheme>

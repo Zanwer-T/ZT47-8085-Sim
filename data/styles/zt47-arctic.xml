@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-arctic" name="Arctic" version="1.0">
+  <style name="text" foreground="#1f3b52" background="#f4fbff"/>
+  <style name="selection" foreground="#ffffff" background="#266084"/>
+  <style name="selection-unfocused" foreground="#1f3b52" background="#d1e5ee"/>
+  <style name="cursor" foreground="#18587d"/>
+  <style name="line-numbers" foreground="#486478" background="#dfedf5"/>
+  <style name="current-line" background="#dfedf5"/>
+  <style name="bracket-match" foreground="#193b4f" background="#c4e1ee" bold="true"/>
+  <style name="def:comment" foreground="#486478" italic="true"/>
+  <style name="def:keyword" foreground="#18587d" bold="true"/>
+  <style name="def:type" foreground="#514788"/>
+  <style name="def:decimal" foreground="#854b21"/>
+  <style name="def:base-n-integer" foreground="#854b21"/>
+  <style name="def:preprocessor" foreground="#225d56" bold="true"/>
+</style-scheme>

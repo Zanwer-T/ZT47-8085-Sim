@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-rosewood" name="Rosewood" version="1.0">
+  <style name="text" foreground="#4a2e37" background="#fff2ef"/>
+  <style name="selection" foreground="#ffffff" background="#873d53"/>
+  <style name="selection-unfocused" foreground="#4a2e37" background="#eed7dc"/>
+  <style name="cursor" foreground="#833449"/>
+  <style name="line-numbers" foreground="#73505b" background="#f3e0dc"/>
+  <style name="current-line" background="#f3e0dc"/>
+  <style name="bracket-match" foreground="#642239" background="#ecd1cc" bold="true"/>
+  <style name="def:comment" foreground="#73505b" italic="true"/>
+  <style name="def:keyword" foreground="#833449" bold="true"/>
+  <style name="def:type" foreground="#6b4979"/>
+  <style name="def:decimal" foreground="#844327"/>
+  <style name="def:base-n-integer" foreground="#844327"/>
+  <style name="def:preprocessor" foreground="#3c6050" bold="true"/>
+</style-scheme>

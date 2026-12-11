@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-midnight" name="Midnight Blue" version="1.0">
+  <style name="text" foreground="#eaf1ff" background="#121c2f"/>
+  <style name="selection" foreground="#ffffff" background="#255387"/>
+  <style name="selection-unfocused" foreground="#eaf1ff" background="#344660"/>
+  <style name="cursor" foreground="#9dd0ff"/>
+  <style name="line-numbers" foreground="#a9bcd7" background="#1b2940"/>
+  <style name="current-line" background="#1b2940"/>
+  <style name="bracket-match" foreground="#f0f8ff" background="#284d72" bold="true"/>
+  <style name="def:comment" foreground="#a9bcd7" italic="true"/>
+  <style name="def:keyword" foreground="#9dd0ff" bold="true"/>
+  <style name="def:type" foreground="#d8bdff"/>
+  <style name="def:decimal" foreground="#ffd190"/>
+  <style name="def:base-n-integer" foreground="#ffd190"/>
+  <style name="def:preprocessor" foreground="#8de4cf" bold="true"/>
+</style-scheme>
