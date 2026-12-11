@@ -1,0 +1,85 @@
+name: Build Cross-Platform Installers (Windows .exe, Linux .deb/.rpm, macOS .pkg/.dmg)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-linux-deb-rpm:
+    name: Linux (.deb & .rpm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK3 & packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential meson ninja-build pkg-config gettext \
+            libgtk-3-dev libgtksourceview-3.0-dev librsvg2-bin dpkg-dev rpm
+      - name: Build .deb and .rpm packages
+        run: |
+          chmod +x installer/linux/build-linux-packages.sh
+          ./installer/linux/build-linux-packages.sh
+      - name: Upload Linux Installers (.deb & .rpm)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZT47-8085-Sim-Linux-Installers
+          path: |
+            dist/*.deb
+            dist/*.rpm
+
+  build-macos-pkg-dmg:
+    name: macOS (.pkg Wizard & .dmg)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS .app, .pkg Wizard, and .dmg
+        run: |
+          chmod +x installer/macos/build-macos-packages.sh
+          ./installer/macos/build-macos-packages.sh --install-deps
+      - name: Upload macOS Installers (.pkg & .dmg)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZT47-8085-Sim-macOS-Installers
+          path: |
+            dist/*.pkg
+            dist/*.dmg
+
+  build-windows-exe:
+    name: Windows (.exe Glassy Setup)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MSYS2 GTK3 & UCRT64 toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-gtksourceview3
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+      - name: Compile Windows bundle & standalone installer
+        shell: msys2 {0}
+        run: |
+          meson setup build/meson-ci --prefix="$(pwd)/build/zt47-ci" --bindir=bin --buildtype=release
+          ninja -C build/meson-ci install
+      - name: Package ZT47-8085-Sim-Installer.exe
+        shell: pwsh
+        run: |
+          if (Test-Path build/zt47-ci) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1 -BundleDir build/zt47-ci
+          } else {
+            powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1
+          }
+      - name: Upload Windows Installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZT47-8085-Sim-Windows-Installer
+          path: dist/ZT47-8085-Sim-Installer.exe
