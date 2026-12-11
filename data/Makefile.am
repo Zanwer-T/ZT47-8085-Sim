@@ -1,0 +1,30 @@
+# Modified for AZ47 8085 Sim on 2026-12-09.
+gsvlangspecdir = $(PACKAGE_DATA_DIR)
+
+gsvlangspec_DATA = 8085asm.lang
+
+gsvstylesdir = $(PACKAGE_DATA_DIR)/styles
+gsvstyles_DATA = \
+	styles/az47-light.xml \
+	styles/az47-dark.xml \
+	styles/zt47-emerald.xml \
+	styles/az47-contrast.xml \
+	styles/zt47-midnight.xml \
+	styles/zt47-amber.xml \
+	styles/zt47-solarized.xml \
+	styles/zt47-forest.xml \
+	styles/zt47-plum.xml \
+	styles/zt47-rosewood.xml \
+	styles/zt47-arctic.xml \
+	styles/zt47-coffee.xml \
+	styles/zt47-nordic.xml \
+	styles/zt47-gruvbox.xml \
+	styles/zt47-phosphor.xml \
+	styles/zt47-sepia.xml
+
+if !WIN32
+metainfodir = ${datarootdir}/metainfo
+metainfo_DATA = gnusim8085.appdata.xml
+endif
+
+EXTRA_DIST = $(gsvlangspec_DATA) $(gsvstyles_DATA) $(metainfo_DATA)
