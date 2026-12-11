@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later
+     ZT47 Signature Theme (Deep Emerald Crystal Glass & Mint/Gold Silicon Accents) -->
+<style-scheme id="zt47-emerald" name="ZT47" version="1.0">
+  <style name="text" foreground="#ecfdf5" background="#04110b"/>
+  <style name="selection" foreground="#ffffff" background="#165b37"/>
+  <style name="selection-unfocused" foreground="#d1fae5" background="#0f3823"/>
+  <style name="cursor" foreground="#34d399"/>
+  <style name="line-numbers" foreground="#52a882" background="#061810"/>
+  <style name="current-line" background="#082015"/>
+  <style name="bracket-match" foreground="#ffffff" background="#165b37" bold="true"/>
+  <style name="def:comment" foreground="#5f9b7d" italic="true"/>
+  <style name="def:keyword" foreground="#34d399" bold="true"/>
+  <style name="def:type" foreground="#5eead4"/>
+  <style name="def:decimal" foreground="#fbbf24"/>
+  <style name="def:base-n-integer" foreground="#fbbf24"/>
+  <style name="def:preprocessor" foreground="#a7f3d0" bold="true"/>
+</style-scheme>
