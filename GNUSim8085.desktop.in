@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=ZT47-8085-Sim
+GenericName=Intel 8085 Simulator
+Comment=Intel 8085 Microprocessor Simulator, Macro Assembler & Live Debugger
+Exec=gnusim8085 %F
+Icon=gnusim8085
+StartupWMClass=gnusim8085
+Terminal=false
+Type=Application
+Categories=GNOME;GTK;Development;IDE;Electronics;Education;
+MimeType=text/x-asm;
+Keywords=8085;assembly;microprocessor;simulator;debugger;zt47;
