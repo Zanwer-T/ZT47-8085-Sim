@@ -2306,15 +2306,15 @@ namespace ZT47Setup
         {
             new string[] {
                 "01 Themes",
-                "View → Theme  •  16 Built-In Modes",
-                "Neutral Light & Dark with Dark-Green Highlights",
-                "Keep clean neutral editor and workbench surfaces while text selections, active tabs, and execution highlights glow in dark green.",
-                "az47-dark / az47-light",
-                "Highlight: #165B37",
-                "MVI A, [5Ah ; Dark-Green Text Selection]   ← Active Trace Line",
-                "System mode automatically detects Windows Light/Dark preference with dark-green accents.",
-                "Includes 13 extra palettes: Phosphor Green, Forest, Amber, Gruvbox, Nordic, Midnight & more.",
-                "Selected theme saves automatically to %LOCALAPPDATA%\\az47-8085-sim\\preferences.ini."
+                "View → Theme  •  25 Built-In Themes + Settings",
+                "ZT47 Emerald, Top 10 Famous Themes & Settings Catalog",
+                "Quick-switch ZT47, Light, Dark, and the Top 10 Famous Themes from View → Theme, or browse all 25 built-in themes in Settings.",
+                "zt47 / one-dark-pro / dracula",
+                "25 Live Themes",
+                "MVI A, [5Ah ; Theme-Synced Selection]   ← Active Trace Line",
+                "View → Theme includes ZT47, Light, Dark, One Dark Pro, Dracula, Tokyo Night, Catppuccin, GitHub, Gruvbox, Nord, Monokai Pro, Solarized, and Night Owl.",
+                "Open All Themes in Settings… to search and live-preview all 25 themes (Core, Top 10 Famous, and 10 Studio presets).",
+                "Selected theme syncs the native Windows titlebar and saves to %LOCALAPPDATA%\\az47-8085-sim\\preferences.ini."
             },
             new string[] {
                 "02 Zoom",

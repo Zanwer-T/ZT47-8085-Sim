@@ -4,6 +4,7 @@
 
 #include "gui-theme.h"
 #include "support.h"
+#include <string.h>
 #ifdef G_OS_WIN32
 #include <windows.h>
 #include <dwmapi.h>
@@ -17,8 +18,18 @@ typedef enum
   THEME_SYSTEM,
   THEME_LIGHT,
   THEME_DARK,
-  THEME_ZT47,
   THEME_CONTRAST,
+  THEME_ZT47,
+  THEME_ONE_DARK_PRO,
+  THEME_DRACULA,
+  THEME_TOKYO_NIGHT,
+  THEME_CATPPUCCIN,
+  THEME_GITHUB,
+  THEME_GRUVBOX,
+  THEME_NORDIC,
+  THEME_MONOKAI_PRO,
+  THEME_SOLARIZED_DARK,
+  THEME_NIGHT_OWL,
   THEME_MIDNIGHT,
   THEME_AMBER,
   THEME_SOLARIZED,
@@ -27,8 +38,6 @@ typedef enum
   THEME_ROSEWOOD,
   THEME_ARCTIC,
   THEME_COFFEE,
-  THEME_NORDIC,
-  THEME_GRUVBOX,
   THEME_PHOSPHOR,
   THEME_SEPIA
 } Theme;
@@ -37,8 +46,18 @@ static const GtkRadioActionEntry theme_actions[] = {
   { "ThemeSystem", NULL, N_("_System"), NULL, NULL, THEME_SYSTEM },
   { "ThemeLight", NULL, N_("_Light"), NULL, NULL, THEME_LIGHT },
   { "ThemeDark", NULL, N_("_Dark"), NULL, NULL, THEME_DARK },
-  { "ThemeZT47", NULL, N_("_ZT47"), NULL, NULL, THEME_ZT47 },
   { "ThemeContrast", NULL, N_("_High Contrast"), NULL, NULL, THEME_CONTRAST },
+  { "ThemeZT47", NULL, N_("_ZT47"), NULL, NULL, THEME_ZT47 },
+  { "ThemeOneDarkPro", NULL, N_("_One Dark Pro"), NULL, NULL, THEME_ONE_DARK_PRO },
+  { "ThemeDracula", NULL, N_("Drac_ula"), NULL, NULL, THEME_DRACULA },
+  { "ThemeTokyoNight", NULL, N_("_Tokyo Night"), NULL, NULL, THEME_TOKYO_NIGHT },
+  { "ThemeCatppuccin", NULL, N_("_Catppuccin"), NULL, NULL, THEME_CATPPUCCIN },
+  { "ThemeGitHub", NULL, N_("_GitHub Theme"), NULL, NULL, THEME_GITHUB },
+  { "ThemeGruvbox", NULL, N_("Gruv_box"), NULL, NULL, THEME_GRUVBOX },
+  { "ThemeNordic", NULL, N_("_Nord"), NULL, NULL, THEME_NORDIC },
+  { "ThemeMonokaiPro", NULL, N_("_Monokai Pro"), NULL, NULL, THEME_MONOKAI_PRO },
+  { "ThemeSolarizedDark", NULL, N_("Sola_rized"), NULL, NULL, THEME_SOLARIZED_DARK },
+  { "ThemeNightOwl", NULL, N_("Night O_wl"), NULL, NULL, THEME_NIGHT_OWL },
   { "ThemeMidnight", NULL, N_("_Midnight Blue"), NULL, NULL, THEME_MIDNIGHT },
   { "ThemeAmber", NULL, N_("_Amber Terminal"), NULL, NULL, THEME_AMBER },
   { "ThemeSolarized", NULL, N_("Solarized Ligh_t"), NULL, NULL, THEME_SOLARIZED },
@@ -47,14 +66,16 @@ static const GtkRadioActionEntry theme_actions[] = {
   { "ThemeRosewood", NULL, N_("_Rosewood"), NULL, NULL, THEME_ROSEWOOD },
   { "ThemeArctic", NULL, N_("Arct_ic"), NULL, NULL, THEME_ARCTIC },
   { "ThemeCoffee", NULL, N_("_Coffee"), NULL, NULL, THEME_COFFEE },
-  { "ThemeNordic", NULL, N_("_Nordic Frost"), NULL, NULL, THEME_NORDIC },
-  { "ThemeGruvbox", NULL, N_("_Gruvbox Warm"), NULL, NULL, THEME_GRUVBOX },
   { "ThemePhosphor", NULL, N_("Phosph_or Green"), NULL, NULL, THEME_PHOSPHOR },
   { "ThemeSepia", NULL, N_("Paper S_epia"), NULL, NULL, THEME_SEPIA }
 };
 
 static const struct {
   const gchar *key;
+  const gchar *display_name;
+  const gchar *category;
+  const gchar *swatch_bg;
+  const gchar *swatch_accent;
   const gchar *scheme;
   const gchar *execution_bg;
   const gchar *execution_fg;
@@ -63,23 +84,31 @@ static const struct {
   guint32 caption_fg;
   guint32 border_rgb;
 } themes[] = {
-  [THEME_SYSTEM]    = { "system",          NULL,              NULL,      NULL,      FALSE, 0xf1f3f5, 0x1b2226, 0xb8c0c7 },
-  [THEME_LIGHT]     = { "light",           "az47-light",      "#cde8d8", "#0b3d22", FALSE, 0xf1f3f5, 0x1b2226, 0xb8c0c7 },
-  [THEME_DARK]      = { "dark",            "az47-dark",       "#164a2e", "#ecfdf3", TRUE,  0x1e2226, 0xe8ecee, 0x3a4046 },
-  [THEME_ZT47]      = { "zt47",            "zt47-emerald",    "#145334", "#ecfdf5", TRUE,  0x071b12, 0xecfdf5, 0x1c593b },
-  [THEME_CONTRAST]  = { "high-contrast",   "az47-contrast",   "#004d1f", "#7dffaa", TRUE,  0x000000, 0x00ff66, 0x00c853 },
-  [THEME_MIDNIGHT]  = { "midnight-blue",   "zt47-midnight",   "#284d72", "#f0f8ff", TRUE,  0x1b2940, 0xeaf1ff, 0x58708f },
-  [THEME_AMBER]     = { "amber-terminal",  "zt47-amber",      "#553815", "#fff1c4", TRUE,  0x2c2110, 0xffe1a0, 0x946d37 },
-  [THEME_SOLARIZED] = { "solarized-light", "zt47-solarized",  "#d5e7df", "#17433e", FALSE, 0xeee8d5, 0x324c56, 0x7a8a85 },
-  [THEME_FOREST]    = { "forest",          "zt47-forest",     "#3a5441", "#edfbe7", TRUE,  0x203027, 0xe6f2e8, 0x597966 },
-  [THEME_PLUM]      = { "plum",            "zt47-plum",       "#54345f", "#ffeaff", TRUE,  0x31243d, 0xf4eafa, 0x805f90 },
-  [THEME_ROSEWOOD]  = { "rosewood",        "zt47-rosewood",   "#ecd1cc", "#642239", FALSE, 0xf3e0dc, 0x4a2e37, 0x9f6972 },
-  [THEME_ARCTIC]    = { "arctic",          "zt47-arctic",     "#c4e1ee", "#193b4f", FALSE, 0xdfedf5, 0x1f3b52, 0x6d8eaa },
-  [THEME_COFFEE]    = { "coffee",          "zt47-coffee",     "#633f35", "#fff2e8", TRUE,  0x342725, 0xf7ede4, 0x917168 },
-  [THEME_NORDIC]    = { "nordic-frost",    "zt47-nordic",     "#334d66", "#eff8ff", TRUE,  0x283040, 0xeceff4, 0x596b88 },
-  [THEME_GRUVBOX]   = { "gruvbox-warm",    "zt47-gruvbox",    "#504945", "#fbf1c7", TRUE,  0x282828, 0xebdbb2, 0x665c54 },
-  [THEME_PHOSPHOR]  = { "phosphor-green",  "zt47-phosphor",   "#204a30", "#e4ffea", TRUE,  0x132419, 0x9ef7b2, 0x3a754d },
-  [THEME_SEPIA]     = { "paper-sepia",     "zt47-sepia",      "#e8d6b9", "#23190f", FALSE, 0xefe7d6, 0x2c241b, 0x9c896d }
+  [THEME_SYSTEM]         = { "system",          "System",          "Core",          "#1e2226", "#4ade80", NULL,                  NULL,      NULL,      FALSE, 0xf1f3f5, 0x1b2226, 0xb8c0c7 },
+  [THEME_LIGHT]          = { "light",           "Light",           "Core",          "#f1f3f5", "#145a35", "az47-light",          "#cde8d8", "#0b3d22", FALSE, 0xf1f3f5, 0x1b2226, 0xb8c0c7 },
+  [THEME_DARK]           = { "dark",            "Dark",            "Core",          "#1e2226", "#4ade80", "az47-dark",           "#164a2e", "#ecfdf3", TRUE,  0x1e2226, 0xe8ecee, 0x3a4046 },
+  [THEME_CONTRAST]       = { "high-contrast",   "High Contrast",   "Core",          "#000000", "#00ff66", "az47-contrast",       "#004d1f", "#7dffaa", TRUE,  0x000000, 0x00ff66, 0x00c853 },
+  [THEME_ZT47]           = { "zt47",            "ZT47",            "Core",          "#071b12", "#34d399", "zt47-emerald",        "#145334", "#ecfdf5", TRUE,  0x071b12, 0xecfdf5, 0x1c593b },
+  [THEME_ONE_DARK_PRO]   = { "one-dark-pro",    "One Dark Pro",    "Top 10 Famous", "#282c34", "#61afef", "zt47-one-dark-pro",   "#323846", "#e5ecf7", TRUE,  0x21252b, 0xabb2bf, 0x3e4451 },
+  [THEME_DRACULA]        = { "dracula",         "Dracula",         "Top 10 Famous", "#282a36", "#bd93f9", "zt47-dracula",        "#44475a", "#f8f8f2", TRUE,  0x21222c, 0xf8f8f2, 0x44475a },
+  [THEME_TOKYO_NIGHT]    = { "tokyo-night",     "Tokyo Night",     "Top 10 Famous", "#1a1b26", "#7aa2f7", "zt47-tokyo-night",    "#283457", "#c0caf5", TRUE,  0x16161e, 0xc0caf5, 0x2f3549 },
+  [THEME_CATPPUCCIN]     = { "catppuccin",      "Catppuccin",      "Top 10 Famous", "#1e1e2e", "#cba6f7", "zt47-catppuccin",     "#313244", "#cdd6f4", TRUE,  0x181825, 0xcdd6f4, 0x45475a },
+  [THEME_GITHUB]         = { "github-theme",    "GitHub Theme",    "Top 10 Famous", "#0d1117", "#58a6ff", "zt47-github-theme",   "#1c3c6b", "#e6edf3", TRUE,  0x0d1117, 0xe6edf3, 0x30363d },
+  [THEME_GRUVBOX]        = { "gruvbox-warm",    "Gruvbox",         "Top 10 Famous", "#282828", "#fabd2f", "zt47-gruvbox",        "#504945", "#fbf1c7", TRUE,  0x282828, 0xebdbb2, 0x665c54 },
+  [THEME_NORDIC]         = { "nordic-frost",    "Nord",            "Top 10 Famous", "#2e3440", "#88c0d0", "zt47-nordic",         "#334d66", "#eff8ff", TRUE,  0x283040, 0xeceff4, 0x596b88 },
+  [THEME_MONOKAI_PRO]    = { "monokai-pro",     "Monokai Pro",     "Top 10 Famous", "#2d2a2e", "#ffd866", "zt47-monokai-pro",    "#49464b", "#fcfcfa", TRUE,  0x221f22, 0xfcfcfa, 0x5b595c },
+  [THEME_SOLARIZED_DARK] = { "solarized",       "Solarized",       "Top 10 Famous", "#002b36", "#268bd2", "zt47-solarized-dark", "#073642", "#fdf6e3", TRUE,  0x00212b, 0x93a1a1, 0x1b4b59 },
+  [THEME_NIGHT_OWL]      = { "night-owl",       "Night Owl",       "Top 10 Famous", "#011627", "#82aaff", "zt47-night-owl",      "#1d3b53", "#d6deeb", TRUE,  0x01111d, 0xd6deeb, 0x1d3b53 },
+  [THEME_MIDNIGHT]       = { "midnight-blue",   "Midnight Blue",   "Studio",        "#1b2940", "#9dd0ff", "zt47-midnight",       "#284d72", "#f0f8ff", TRUE,  0x1b2940, 0xeaf1ff, 0x58708f },
+  [THEME_AMBER]          = { "amber-terminal",  "Amber Terminal",  "Studio",        "#2c2110", "#ffd176", "zt47-amber",          "#553815", "#fff1c4", TRUE,  0x2c2110, 0xffe1a0, 0x946d37 },
+  [THEME_SOLARIZED]      = { "solarized-light", "Solarized Light", "Studio",        "#fdf6e3", "#155775", "zt47-solarized",      "#d5e7df", "#17433e", FALSE, 0xeee8d5, 0x324c56, 0x7a8a85 },
+  [THEME_FOREST]         = { "forest",          "Forest",          "Studio",        "#203027", "#a8dea9", "zt47-forest",         "#3a5441", "#edfbe7", TRUE,  0x203027, 0xe6f2e8, 0x597966 },
+  [THEME_PLUM]           = { "plum",            "Plum",            "Studio",        "#31243d", "#e3baff", "zt47-plum",           "#54345f", "#ffeaff", TRUE,  0x31243d, 0xf4eafa, 0x805f90 },
+  [THEME_ROSEWOOD]       = { "rosewood",        "Rosewood",        "Studio",        "#f3e0dc", "#833449", "zt47-rosewood",       "#ecd1cc", "#642239", FALSE, 0xf3e0dc, 0x4a2e37, 0x9f6972 },
+  [THEME_ARCTIC]         = { "arctic",          "Arctic",          "Studio",        "#dfedf5", "#18587d", "zt47-arctic",         "#c4e1ee", "#193b4f", FALSE, 0xdfedf5, 0x1f3b52, 0x6d8eaa },
+  [THEME_COFFEE]         = { "coffee",          "Coffee",          "Studio",        "#342725", "#f3b99d", "zt47-coffee",         "#633f35", "#fff2e8", TRUE,  0x342725, 0xf7ede4, 0x917168 },
+  [THEME_PHOSPHOR]       = { "phosphor-green",  "Phosphor Green",  "Studio",        "#132419", "#6dff9e", "zt47-phosphor",       "#204a30", "#e4ffea", TRUE,  0x132419, 0x9ef7b2, 0x3a754d },
+  [THEME_SEPIA]          = { "paper-sepia",     "Paper Sepia",     "Studio",        "#efe7d6", "#8a3b12", "zt47-sepia",          "#e8d6b9", "#23190f", FALSE, 0xefe7d6, 0x2c241b, 0x9c896d }
 };
 
 static const gchar * const palette_css[] = {
@@ -130,6 +159,25 @@ static const gchar * const palette_css[] = {
   "@define-color zt47_gutter_bg #1b1f23;"
   "@define-color zt47_gutter_fg #8d969e;",
 
+  /* THEME_CONTRAST — Pure Pitch-Black #000000 with High-Contrast Green Text & Highlights */
+  "@define-color az47_panel #000000;"
+  "@define-color az47_border #00b347;"
+  "@define-color az47_accent #00ff66;"
+  "@define-color az47_change #004d1f;"
+  "@define-color az47_changed_text #7dffaa;"
+  "@define-color zt47_base #000000;"
+  "@define-color zt47_box_bg #000000;"
+  "@define-color zt47_fg #39ff7a;"
+  "@define-color zt47_selected_bg #00e65c;"
+  "@define-color zt47_selected_fg #000000;"
+  "@define-color zt47_error #ff4d4d;"
+  "@define-color zt47_memory_used_bg #002910;"
+  "@define-color zt47_memory_used_fg #7dffaa;"
+  "@define-color zt47_editor_bg #000000;"
+  "@define-color zt47_editor_fg #39ff7a;"
+  "@define-color zt47_gutter_bg #000000;"
+  "@define-color zt47_gutter_fg #00c853;",
+
   /* THEME_ZT47 — Web-inspired Deep Emerald Crystal Glass */
   "@define-color az47_panel #071b12;"
   "@define-color az47_border #1c593b;"
@@ -149,24 +197,195 @@ static const gchar * const palette_css[] = {
   "@define-color zt47_gutter_bg #061810;"
   "@define-color zt47_gutter_fg #52a882;",
 
-  /* THEME_CONTRAST — Pure Pitch-Black #000000 with High-Contrast Green Text & Highlights */
-  "@define-color az47_panel #000000;"
-  "@define-color az47_border #00b347;"
-  "@define-color az47_accent #00ff66;"
-  "@define-color az47_change #004d1f;"
-  "@define-color az47_changed_text #7dffaa;"
-  "@define-color zt47_base #000000;"
-  "@define-color zt47_box_bg #000000;"
-  "@define-color zt47_fg #39ff7a;"
-  "@define-color zt47_selected_bg #00e65c;"
-  "@define-color zt47_selected_fg #000000;"
-  "@define-color zt47_error #ff4d4d;"
-  "@define-color zt47_memory_used_bg #002910;"
-  "@define-color zt47_memory_used_fg #7dffaa;"
-  "@define-color zt47_editor_bg #000000;"
-  "@define-color zt47_editor_fg #39ff7a;"
-  "@define-color zt47_gutter_bg #000000;"
-  "@define-color zt47_gutter_fg #00c853;",
+  /* THEME_ONE_DARK_PRO */
+  "@define-color az47_panel #21252b;"
+  "@define-color az47_border #3e4451;"
+  "@define-color az47_accent #61afef;"
+  "@define-color az47_change #323846;"
+  "@define-color az47_changed_text #e5ecf7;"
+  "@define-color zt47_base #282c34;"
+  "@define-color zt47_box_bg #2c313c;"
+  "@define-color zt47_fg #abb2bf;"
+  "@define-color zt47_selected_bg #528bff;"
+  "@define-color zt47_selected_fg #ffffff;"
+  "@define-color zt47_error #e06c75;"
+  "@define-color zt47_memory_used_bg #2c313c;"
+  "@define-color zt47_memory_used_fg #abb2bf;"
+  "@define-color zt47_editor_bg #282c34;"
+  "@define-color zt47_editor_fg #abb2bf;"
+  "@define-color zt47_gutter_bg #21252b;"
+  "@define-color zt47_gutter_fg #5c6370;",
+
+  /* THEME_DRACULA */
+  "@define-color az47_panel #21222c;"
+  "@define-color az47_border #44475a;"
+  "@define-color az47_accent #bd93f9;"
+  "@define-color az47_change #44475a;"
+  "@define-color az47_changed_text #f8f8f2;"
+  "@define-color zt47_base #282a36;"
+  "@define-color zt47_box_bg #343746;"
+  "@define-color zt47_fg #f8f8f2;"
+  "@define-color zt47_selected_bg #bd93f9;"
+  "@define-color zt47_selected_fg #21222c;"
+  "@define-color zt47_error #ff5555;"
+  "@define-color zt47_memory_used_bg #343746;"
+  "@define-color zt47_memory_used_fg #f8f8f2;"
+  "@define-color zt47_editor_bg #282a36;"
+  "@define-color zt47_editor_fg #f8f8f2;"
+  "@define-color zt47_gutter_bg #21222c;"
+  "@define-color zt47_gutter_fg #6272a4;",
+
+  /* THEME_TOKYO_NIGHT */
+  "@define-color az47_panel #16161e;"
+  "@define-color az47_border #2f3549;"
+  "@define-color az47_accent #7aa2f7;"
+  "@define-color az47_change #283457;"
+  "@define-color az47_changed_text #c0caf5;"
+  "@define-color zt47_base #1a1b26;"
+  "@define-color zt47_box_bg #24283b;"
+  "@define-color zt47_fg #c0caf5;"
+  "@define-color zt47_selected_bg #3d59a1;"
+  "@define-color zt47_selected_fg #ffffff;"
+  "@define-color zt47_error #f7768e;"
+  "@define-color zt47_memory_used_bg #24283b;"
+  "@define-color zt47_memory_used_fg #c0caf5;"
+  "@define-color zt47_editor_bg #1a1b26;"
+  "@define-color zt47_editor_fg #c0caf5;"
+  "@define-color zt47_gutter_bg #16161e;"
+  "@define-color zt47_gutter_fg #565f89;",
+
+  /* THEME_CATPPUCCIN */
+  "@define-color az47_panel #181825;"
+  "@define-color az47_border #45475a;"
+  "@define-color az47_accent #cba6f7;"
+  "@define-color az47_change #313244;"
+  "@define-color az47_changed_text #cdd6f4;"
+  "@define-color zt47_base #1e1e2e;"
+  "@define-color zt47_box_bg #2a2b3d;"
+  "@define-color zt47_fg #cdd6f4;"
+  "@define-color zt47_selected_bg #89b4fa;"
+  "@define-color zt47_selected_fg #181825;"
+  "@define-color zt47_error #f38ba8;"
+  "@define-color zt47_memory_used_bg #2a2b3d;"
+  "@define-color zt47_memory_used_fg #cdd6f4;"
+  "@define-color zt47_editor_bg #1e1e2e;"
+  "@define-color zt47_editor_fg #cdd6f4;"
+  "@define-color zt47_gutter_bg #181825;"
+  "@define-color zt47_gutter_fg #6c7086;",
+
+  /* THEME_GITHUB */
+  "@define-color az47_panel #0d1117;"
+  "@define-color az47_border #30363d;"
+  "@define-color az47_accent #58a6ff;"
+  "@define-color az47_change #1c3c6b;"
+  "@define-color az47_changed_text #e6edf3;"
+  "@define-color zt47_base #0d1117;"
+  "@define-color zt47_box_bg #161b22;"
+  "@define-color zt47_fg #e6edf3;"
+  "@define-color zt47_selected_bg #1f6feb;"
+  "@define-color zt47_selected_fg #ffffff;"
+  "@define-color zt47_error #ff7b72;"
+  "@define-color zt47_memory_used_bg #161b22;"
+  "@define-color zt47_memory_used_fg #e6edf3;"
+  "@define-color zt47_editor_bg #0d1117;"
+  "@define-color zt47_editor_fg #e6edf3;"
+  "@define-color zt47_gutter_bg #0d1117;"
+  "@define-color zt47_gutter_fg #6e7681;",
+
+  /* THEME_GRUVBOX */
+  "@define-color az47_panel #282828;"
+  "@define-color az47_border #665c54;"
+  "@define-color az47_accent #fabd2f;"
+  "@define-color az47_change #504945;"
+  "@define-color az47_changed_text #fbf1c7;"
+  "@define-color zt47_base #1d2021;"
+  "@define-color zt47_box_bg #212324;"
+  "@define-color zt47_fg #ebdbb2;"
+  "@define-color zt47_selected_bg #665c54;"
+  "@define-color zt47_selected_fg #fff8e3;"
+  "@define-color zt47_error #fb4934;"
+  "@define-color zt47_memory_used_bg #32302f;"
+  "@define-color zt47_memory_used_fg #ebdbb2;"
+  "@define-color zt47_editor_bg #1d2021;"
+  "@define-color zt47_editor_fg #ebdbb2;"
+  "@define-color zt47_gutter_bg #282828;"
+  "@define-color zt47_gutter_fg #bdae93;",
+
+  /* THEME_NORDIC (Nord) */
+  "@define-color az47_panel #283040;"
+  "@define-color az47_border #596b88;"
+  "@define-color az47_accent #88c0d0;"
+  "@define-color az47_change #334d66;"
+  "@define-color az47_changed_text #eff8ff;"
+  "@define-color zt47_base #1e2430;"
+  "@define-color zt47_box_bg #212836;"
+  "@define-color zt47_fg #eceff4;"
+  "@define-color zt47_selected_bg #3b5b8c;"
+  "@define-color zt47_selected_fg #ffffff;"
+  "@define-color zt47_error #ff9ea8;"
+  "@define-color zt47_memory_used_bg #2f3b4f;"
+  "@define-color zt47_memory_used_fg #eceff4;"
+  "@define-color zt47_editor_bg #1e2430;"
+  "@define-color zt47_editor_fg #eceff4;"
+  "@define-color zt47_gutter_bg #283040;"
+  "@define-color zt47_gutter_fg #a5b4cb;",
+
+  /* THEME_MONOKAI_PRO */
+  "@define-color az47_panel #221f22;"
+  "@define-color az47_border #5b595c;"
+  "@define-color az47_accent #ffd866;"
+  "@define-color az47_change #49464b;"
+  "@define-color az47_changed_text #fcfcfa;"
+  "@define-color zt47_base #2d2a2e;"
+  "@define-color zt47_box_bg #383539;"
+  "@define-color zt47_fg #fcfcfa;"
+  "@define-color zt47_selected_bg #ffd866;"
+  "@define-color zt47_selected_fg #221f22;"
+  "@define-color zt47_error #ff6188;"
+  "@define-color zt47_memory_used_bg #383539;"
+  "@define-color zt47_memory_used_fg #fcfcfa;"
+  "@define-color zt47_editor_bg #2d2a2e;"
+  "@define-color zt47_editor_fg #fcfcfa;"
+  "@define-color zt47_gutter_bg #221f22;"
+  "@define-color zt47_gutter_fg #727072;",
+
+  /* THEME_SOLARIZED_DARK */
+  "@define-color az47_panel #00212b;"
+  "@define-color az47_border #1b4b59;"
+  "@define-color az47_accent #268bd2;"
+  "@define-color az47_change #073642;"
+  "@define-color az47_changed_text #fdf6e3;"
+  "@define-color zt47_base #002b36;"
+  "@define-color zt47_box_bg #073642;"
+  "@define-color zt47_fg #93a1a1;"
+  "@define-color zt47_selected_bg #268bd2;"
+  "@define-color zt47_selected_fg #fdf6e3;"
+  "@define-color zt47_error #dc322f;"
+  "@define-color zt47_memory_used_bg #073642;"
+  "@define-color zt47_memory_used_fg #93a1a1;"
+  "@define-color zt47_editor_bg #002b36;"
+  "@define-color zt47_editor_fg #93a1a1;"
+  "@define-color zt47_gutter_bg #00212b;"
+  "@define-color zt47_gutter_fg #586e75;",
+
+  /* THEME_NIGHT_OWL */
+  "@define-color az47_panel #01111d;"
+  "@define-color az47_border #1d3b53;"
+  "@define-color az47_accent #82aaff;"
+  "@define-color az47_change #1d3b53;"
+  "@define-color az47_changed_text #d6deeb;"
+  "@define-color zt47_base #011627;"
+  "@define-color zt47_box_bg #0b253a;"
+  "@define-color zt47_fg #d6deeb;"
+  "@define-color zt47_selected_bg #1d3b53;"
+  "@define-color zt47_selected_fg #ffffff;"
+  "@define-color zt47_error #ef5350;"
+  "@define-color zt47_memory_used_bg #0b253a;"
+  "@define-color zt47_memory_used_fg #d6deeb;"
+  "@define-color zt47_editor_bg #011627;"
+  "@define-color zt47_editor_fg #d6deeb;"
+  "@define-color zt47_gutter_bg #01111d;"
+  "@define-color zt47_gutter_fg #4b6479;",
 
   "@define-color az47_panel #1b2940;"
   "@define-color az47_border #58708f;"
@@ -311,42 +530,6 @@ static const gchar * const palette_css[] = {
   "@define-color zt47_editor_fg #f7ede4;"
   "@define-color zt47_gutter_bg #342725;"
   "@define-color zt47_gutter_fg #c6aba1;",
-
-  "@define-color az47_panel #283040;"
-  "@define-color az47_border #596b88;"
-  "@define-color az47_accent #88c0d0;"
-  "@define-color az47_change #334d66;"
-  "@define-color az47_changed_text #eff8ff;"
-  "@define-color zt47_base #1e2430;"
-  "@define-color zt47_box_bg #212836;"
-  "@define-color zt47_fg #eceff4;"
-  "@define-color zt47_selected_bg #3b5b8c;"
-  "@define-color zt47_selected_fg #ffffff;"
-  "@define-color zt47_error #ff9ea8;"
-  "@define-color zt47_memory_used_bg #2f3b4f;"
-  "@define-color zt47_memory_used_fg #eceff4;"
-  "@define-color zt47_editor_bg #1e2430;"
-  "@define-color zt47_editor_fg #eceff4;"
-  "@define-color zt47_gutter_bg #283040;"
-  "@define-color zt47_gutter_fg #a5b4cb;",
-
-  "@define-color az47_panel #282828;"
-  "@define-color az47_border #665c54;"
-  "@define-color az47_accent #fabd2f;"
-  "@define-color az47_change #504945;"
-  "@define-color az47_changed_text #fbf1c7;"
-  "@define-color zt47_base #1d2021;"
-  "@define-color zt47_box_bg #212324;"
-  "@define-color zt47_fg #ebdbb2;"
-  "@define-color zt47_selected_bg #665c54;"
-  "@define-color zt47_selected_fg #fff8e3;"
-  "@define-color zt47_error #fb4934;"
-  "@define-color zt47_memory_used_bg #32302f;"
-  "@define-color zt47_memory_used_fg #ebdbb2;"
-  "@define-color zt47_editor_bg #1d2021;"
-  "@define-color zt47_editor_fg #ebdbb2;"
-  "@define-color zt47_gutter_bg #282828;"
-  "@define-color zt47_gutter_fg #bdae93;",
 
   "@define-color az47_panel #132419;"
   "@define-color az47_border #3a754d;"
@@ -493,18 +676,33 @@ static const gchar inspector_css[] =
   ".az47-inspector { background-color: @az47_panel; padding: 8px; border: none; }"
   ".zt47-cpu-group { background-color: transparent; border: none; padding: 0; }"
   ".zt47-cpu-box { background-color: @zt47_box_bg; border: 1px solid @az47_border;"
-  "  border-radius: 5px; padding: 4px 6px;"
+  "  border-radius: 6px; padding: 4px 7px;"
   "  transition: background-color 140ms ease-out, border-color 140ms ease-out; }"
-  ".zt47-flag-box { padding: 3px 6px; }"
-  ".zt47-flag-box.zt47-flag-active { border-color: @az47_accent; }"
+  ".zt47-instr-box { border-left: 3px solid @az47_accent; padding: 4px 8px; }"
+  ".zt47-pair-card { background-color: mix(@zt47_box_bg, @az47_panel, 0.55);"
+  "  border: 1px solid mix(@az47_border, @az47_panel, 0.20); border-radius: 7px;"
+  "  padding: 4px 5px 5px 5px;"
+  "  transition: border-color 140ms ease-out, background-color 140ms ease-out; }"
+  ".zt47-pair-card.az47-changed { border-color: @az47_accent; }"
+  ".zt47-pair-title { color: @az47_accent; font-size: 8pt; font-weight: bold; letter-spacing: 0.6px;"
+  "  padding-left: 2px; }"
+  ".zt47-pair-value { font-family: monospace; font-size: 9pt; font-weight: bold;"
+  "  color: mix(@zt47_fg, @az47_accent, 0.45); padding-right: 2px; }"
+  ".zt47-pair-card.az47-changed .zt47-pair-value { color: @az47_accent; }"
+  ".zt47-reg-pair-cell { padding: 3px 7px; border-radius: 5px; }"
+  ".zt47-flag-box { padding: 4px 7px; border-radius: 6px; }"
+  ".zt47-flag-box.zt47-flag-active { border-color: @az47_accent;"
+  "  background-color: mix(@az47_change, @zt47_box_bg, 0.35); }"
+  ".zt47-flag-box.zt47-flag-active label { color: @az47_changed_text; }"
   ".zt47-box-title { color: @az47_accent; font-size: 8.5pt; font-weight: bold; }"
-  ".az47-pc, .az47-sp, .az47-value, .az47-trace, .az47-memory,"
+  ".az47-pc, .az47-sp, .az47-reg-primary, .az47-value, .az47-trace, .az47-memory,"
   " .zt47-memory, .zt47-disassembly { font-family: monospace; }"
   ".az47-pc, .az47-sp { color: @az47_accent; font-size: 11.5pt; font-weight: bold;"
   "  transition: background-color 160ms ease-out, color 160ms ease-out; }"
-  ".az47-value { font-weight: bold; }"
+  ".az47-reg-primary { font-size: 10.5pt; font-weight: bold; }"
+  ".az47-value { font-size: 10pt; font-weight: bold; }"
   ".az47-changed, .az47-recent { font-weight: bold; color: @az47_changed_text;"
-  "  background-color: @az47_change; border-radius: 4px; }"
+  "  background-color: @az47_change; border-radius: 5px; }"
   ".zt47-cpu-box.az47-changed, .zt47-cpu-box.az47-recent {"
   "  border-color: @az47_accent; background-color: @az47_change; color: @az47_changed_text; }"
   ".zt47-cpu-box.az47-changed label, .zt47-cpu-box.az47-recent label {"
@@ -516,9 +714,12 @@ static const gchar zt47_signature_css[] =
   ".zt47-command-bar, .zt47-nav {"
   "  background-image: linear-gradient(135deg, #092418, #06170f);"
   "  border-color: rgba(110, 231, 183, 0.28); }"
+  ".zt47-pair-card {"
+  "  background-image: linear-gradient(145deg, rgba(16, 185, 129, 0.07), rgba(4, 18, 12, 0.88));"
+  "  border-color: rgba(110, 231, 183, 0.30); }"
   ".zt47-cpu-box {"
-  "  background-image: linear-gradient(145deg, rgba(16, 185, 129, 0.11), rgba(6, 24, 16, 0.92));"
-  "  border-color: rgba(110, 231, 183, 0.26); }"
+  "  background-image: linear-gradient(145deg, rgba(16, 185, 129, 0.13), rgba(6, 24, 16, 0.94));"
+  "  border-color: rgba(110, 231, 183, 0.28); }"
   "button.suggested-action:not(:disabled), .zt47-nav button.zt47-active {"
   "  background-image: linear-gradient(135deg, #10b981, #165b37);"
   "  border-color: #6ee7b7; color: #ffffff; }"
@@ -529,8 +730,9 @@ static const gchar zt47_signature_css[] =
 static const gchar contrast_signature_css[] =
   "window.background, dialog.background, .zt47-workbench, menubar, menu, popover, tooltip,"
   " .zt47-command-bar, .zt47-nav, .zt47-sidebar, .zt47-diagnostics, .zt47-utilities, .zt47-statusbar,"
-  " .az47-inspector, .zt47-cpu-box, notebook, notebook > stack, notebook > header, statusbar {"
+  " .az47-inspector, .zt47-pair-card, .zt47-cpu-box, notebook, notebook > stack, notebook > header, statusbar {"
   "  background-image: none; background-color: #000000; color: #39ff7a; }"
+  ".zt47-pair-card { border-color: #00b347; }"
   "menu, popover.background, tooltip.background {"
   "  border: 1px solid #00e65c; }"
   "separator { background-color: #00b347; min-width: 1px; min-height: 1px; }"
@@ -569,12 +771,17 @@ load_theme (void)
   if (g_key_file_load_from_file (preferences, path, G_KEY_FILE_NONE, NULL))
     name = g_key_file_get_string (preferences, "Appearance", "Theme", NULL);
 
-  for (index = 0; index < G_N_ELEMENTS (themes); index++)
-    if (g_strcmp0 (name, themes[index].key) == 0)
-      {
-        theme = index;
-        break;
-      }
+  if (g_strcmp0 (name, "nord") == 0)
+    theme = THEME_NORDIC;
+  else if (g_strcmp0 (name, "gruvbox") == 0)
+    theme = THEME_GRUVBOX;
+  else
+    for (index = 0; index < G_N_ELEMENTS (themes); index++)
+      if (g_strcmp0 (name, themes[index].key) == 0)
+        {
+          theme = index;
+          break;
+        }
 
   g_free (name);
   g_free (path);
@@ -1197,52 +1404,262 @@ gui_theme_get_action (const gchar *action_name)
 void
 gui_theme_attach_window (GtkWidget *main_window)
 {
-  GtkAction *dark_act;
-  GtkAction *zt47_act;
-
   if (!main_window)
     return;
 
-  /* Ensure ZT47 appears immediately after Dark in View -> Theme */
-  dark_act = gui_theme_get_action ("ThemeDark");
-  zt47_act = gui_theme_get_action ("ThemeZT47");
-  if (dark_act && zt47_act && gtk_action_get_proxies (zt47_act) == NULL)
-    {
-      GSList *proxies = gtk_action_get_proxies (dark_act);
-      if (proxies && GTK_IS_WIDGET (proxies->data))
-        {
-          GtkWidget *theme_menu = gtk_widget_get_parent (GTK_WIDGET (proxies->data));
-          if (theme_menu && GTK_IS_MENU_SHELL (theme_menu))
-            {
-              GList *children = gtk_container_get_children (GTK_CONTAINER (theme_menu));
-              GList *it;
-              gint pos = 0;
-              gint dark_pos = -1;
-              for (it = children; it != NULL; it = it->next, pos++)
-                {
-                  if (it->data == proxies->data)
-                    {
-                      dark_pos = pos;
-                      break;
-                    }
-                }
-              g_list_free (children);
+  apply_dwm_titlebar (main_window);
+}
 
-              GSList *ags = gtk_accel_groups_from_object (G_OBJECT (main_window));
-              if (ags && ags->data)
-                {
-                  gtk_action_set_accel_group (zt47_act, (GtkAccelGroup *) ags->data);
-                  gtk_action_connect_accelerator (zt47_act);
-                }
-              GtkWidget *item = gtk_action_create_menu_item (zt47_act);
-              gtk_widget_show (item);
-              gtk_menu_shell_insert (GTK_MENU_SHELL (theme_menu), item,
-                                     (dark_pos >= 0) ? (dark_pos + 1) : 4);
-            }
+enum {
+  COL_THEME_ID,
+  COL_SWATCH_MARKUP,
+  COL_THEME_NAME,
+  COL_THEME_CATEGORY,
+  COL_THEME_STATUS,
+  N_THEME_COLS
+};
+
+typedef struct {
+  GtkListStore *store;
+  GtkTreeModelFilter *filter;
+  GtkWidget *search_entry;
+  GtkWidget *tree_view;
+} ThemeSettingsCtx;
+
+static void
+select_theme_by_index (Theme theme)
+{
+  if (theme >= G_N_ELEMENTS (themes))
+    return;
+  if (theme_action_group)
+    {
+      GtkAction *act = gtk_action_group_get_action (theme_action_group,
+                                                    theme_actions[theme].name);
+      if (act)
+        {
+          gtk_radio_action_set_current_value (GTK_RADIO_ACTION (act), theme);
+          return;
+        }
+    }
+  if (theme != active_theme)
+    {
+      apply_theme (theme);
+      save_theme (theme);
+    }
+}
+
+static void
+refresh_theme_status_column (GtkListStore *store)
+{
+  GtkTreeIter iter;
+  gboolean valid = gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter);
+  while (valid)
+    {
+      gint id = -1;
+      gtk_tree_model_get (GTK_TREE_MODEL (store), &iter, COL_THEME_ID, &id, -1);
+      gtk_list_store_set (store, &iter, COL_THEME_STATUS,
+                          (id == (gint) active_theme) ? _("Active") : "", -1);
+      valid = gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter);
+    }
+}
+
+static gboolean
+theme_filter_visible_func (GtkTreeModel *model, GtkTreeIter *iter, gpointer data)
+{
+  ThemeSettingsCtx *ctx = data;
+  const gchar *query = gtk_entry_get_text (GTK_ENTRY (ctx->search_entry));
+  gchar *name = NULL;
+  gchar *cat = NULL;
+  gchar *q_fold;
+  gchar *n_fold;
+  gchar *c_fold;
+  gboolean match = TRUE;
+
+  if (!query || !*query)
+    return TRUE;
+
+  gtk_tree_model_get (model, iter,
+                      COL_THEME_NAME, &name,
+                      COL_THEME_CATEGORY, &cat,
+                      -1);
+  q_fold = g_utf8_casefold (query, -1);
+  n_fold = name ? g_utf8_casefold (name, -1) : g_strdup ("");
+  c_fold = cat ? g_utf8_casefold (cat, -1) : g_strdup ("");
+  match = (strstr (n_fold, q_fold) != NULL) || (strstr (c_fold, q_fold) != NULL);
+
+  g_free (q_fold);
+  g_free (n_fold);
+  g_free (c_fold);
+  g_free (name);
+  g_free (cat);
+  return match;
+}
+
+static void
+on_theme_search_changed (GtkSearchEntry *entry, gpointer data)
+{
+  ThemeSettingsCtx *ctx = data;
+  (void) entry;
+  gtk_tree_model_filter_refilter (ctx->filter);
+}
+
+static void
+on_theme_selection_changed (GtkTreeSelection *selection, gpointer data)
+{
+  ThemeSettingsCtx *ctx = data;
+  GtkTreeModel *model = NULL;
+  GtkTreeIter iter;
+  gint id = -1;
+
+  if (!gtk_tree_selection_get_selected (selection, &model, &iter))
+    return;
+  gtk_tree_model_get (model, &iter, COL_THEME_ID, &id, -1);
+  if (id >= 0 && id < (gint) G_N_ELEMENTS (themes))
+    {
+      select_theme_by_index ((Theme) id);
+      refresh_theme_status_column (ctx->store);
+    }
+}
+
+static void
+on_theme_row_activated (GtkTreeView *view, GtkTreePath *path,
+                        GtkTreeViewColumn *column, gpointer data)
+{
+  ThemeSettingsCtx *ctx = data;
+  GtkTreeModel *model = gtk_tree_view_get_model (view);
+  GtkTreeIter iter;
+  gint id = -1;
+  (void) column;
+
+  if (gtk_tree_model_get_iter (model, &iter, path))
+    {
+      gtk_tree_model_get (model, &iter, COL_THEME_ID, &id, -1);
+      if (id >= 0 && id < (gint) G_N_ELEMENTS (themes))
+        {
+          select_theme_by_index ((Theme) id);
+          refresh_theme_status_column (ctx->store);
+        }
+    }
+}
+
+void
+gui_theme_show_settings_dialog (GtkWindow *parent)
+{
+  GtkWidget *dialog = gtk_dialog_new_with_buttons (
+    _("Theme Settings — ZT47-8085-Sim"),
+    parent,
+    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+    _("Restore _ZT47 Default"), GTK_RESPONSE_APPLY,
+    _("_Close"), GTK_RESPONSE_CLOSE,
+    NULL);
+  GtkWidget *content = gtk_dialog_get_content_area (GTK_DIALOG (dialog));
+  GtkWidget *subtitle = gtk_label_new (
+    _("All 25 built-in themes (Core, Top 10 Famous, and Studio). Click any theme to preview and apply immediately."));
+  GtkWidget *search = gtk_search_entry_new ();
+  GtkWidget *scroller = gtk_scrolled_window_new (NULL, NULL);
+  GtkListStore *store = gtk_list_store_new (N_THEME_COLS,
+                                            G_TYPE_INT,
+                                            G_TYPE_STRING,
+                                            G_TYPE_STRING,
+                                            G_TYPE_STRING,
+                                            G_TYPE_STRING);
+  GtkTreeModel *filter_model = gtk_tree_model_filter_new (GTK_TREE_MODEL (store), NULL);
+  GtkWidget *view = gtk_tree_view_new_with_model (filter_model);
+  GtkTreeSelection *selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (view));
+  ThemeSettingsCtx ctx = { store, GTK_TREE_MODEL_FILTER (filter_model), search, view };
+  GtkCellRenderer *r_swatch = gtk_cell_renderer_text_new ();
+  GtkCellRenderer *r_name = gtk_cell_renderer_text_new ();
+  GtkCellRenderer *r_cat = gtk_cell_renderer_text_new ();
+  GtkCellRenderer *r_stat = gtk_cell_renderer_text_new ();
+  GtkTreeIter active_iter;
+  gboolean has_active = FALSE;
+  guint i;
+
+  gtk_window_set_default_size (GTK_WINDOW (dialog), 560, 500);
+  gtk_container_set_border_width (GTK_CONTAINER (content), 12);
+  gtk_box_set_spacing (GTK_BOX (content), 8);
+
+  gtk_label_set_line_wrap (GTK_LABEL (subtitle), TRUE);
+  gtk_label_set_xalign (GTK_LABEL (subtitle), 0.0f);
+  gtk_entry_set_placeholder_text (GTK_ENTRY (search), _("Filter 25 themes by name or category…"));
+
+  for (i = 0; i < G_N_ELEMENTS (themes); i++)
+    {
+      GtkTreeIter iter;
+      gchar *swatch = g_strdup_printf (
+        "<span background='%s' foreground='%s'><b>  ●  </b></span>",
+        themes[i].swatch_bg, themes[i].swatch_accent);
+      gtk_list_store_insert_with_values (store, &iter, -1,
+        COL_THEME_ID, (gint) i,
+        COL_SWATCH_MARKUP, swatch,
+        COL_THEME_NAME, _(themes[i].display_name),
+        COL_THEME_CATEGORY, _(themes[i].category),
+        COL_THEME_STATUS, (i == (guint) active_theme) ? _("Active") : "",
+        -1);
+      g_free (swatch);
+      if (i == (guint) active_theme)
+        {
+          active_iter = iter;
+          has_active = TRUE;
         }
     }
 
-  apply_dwm_titlebar (main_window);
+  gtk_tree_model_filter_set_visible_func (ctx.filter, theme_filter_visible_func, &ctx, NULL);
+
+  gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (view), -1, _("Swatch"),
+                                               r_swatch, "markup", COL_SWATCH_MARKUP, NULL);
+  gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (view), -1, _("Theme"),
+                                               r_name, "text", COL_THEME_NAME, NULL);
+  gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (view), -1, _("Category"),
+                                               r_cat, "text", COL_THEME_CATEGORY, NULL);
+  gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (view), -1, _("Status"),
+                                               r_stat, "text", COL_THEME_STATUS, NULL);
+  gtk_tree_view_column_set_expand (gtk_tree_view_get_column (GTK_TREE_VIEW (view), 1), TRUE);
+  gtk_tree_selection_set_mode (selection, GTK_SELECTION_SINGLE);
+
+  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scroller),
+                                  GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_shadow_type (GTK_SCROLLED_WINDOW (scroller), GTK_SHADOW_IN);
+  gtk_container_add (GTK_CONTAINER (scroller), view);
+
+  gtk_box_pack_start (GTK_BOX (content), subtitle, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (content), search, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (content), scroller, TRUE, TRUE, 0);
+
+  if (has_active)
+    {
+      GtkTreeIter filter_iter;
+      if (gtk_tree_model_filter_convert_child_iter_to_iter (ctx.filter, &filter_iter, &active_iter))
+        {
+          GtkTreePath *path = gtk_tree_model_get_path (filter_model, &filter_iter);
+          gtk_tree_selection_select_iter (selection, &filter_iter);
+          gtk_tree_view_scroll_to_cell (GTK_TREE_VIEW (view), path, NULL, TRUE, 0.5f, 0.0f);
+          gtk_tree_path_free (path);
+        }
+    }
+
+  g_signal_connect (search, "search-changed", G_CALLBACK (on_theme_search_changed), &ctx);
+  g_signal_connect (selection, "changed", G_CALLBACK (on_theme_selection_changed), &ctx);
+  g_signal_connect (view, "row-activated", G_CALLBACK (on_theme_row_activated), &ctx);
+
+  gtk_widget_show_all (content);
+  apply_dwm_titlebar (dialog);
+
+  while (TRUE)
+    {
+      gint resp = gtk_dialog_run (GTK_DIALOG (dialog));
+      if (resp == GTK_RESPONSE_APPLY)
+        {
+          select_theme_by_index (THEME_ZT47);
+          refresh_theme_status_column (store);
+          continue;
+        }
+      break;
+    }
+
+  gtk_widget_destroy (dialog);
+  g_object_unref (filter_model);
+  g_object_unref (store);
 }
 
 void

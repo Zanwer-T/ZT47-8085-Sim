@@ -2,6 +2,9 @@
 editor_data_dir = join_paths(get_option('datadir'), meson.project_name())
 install_data('8085asm.lang', install_dir : editor_data_dir)
 install_data('styles/az47-light.xml', 'styles/az47-dark.xml', 'styles/zt47-emerald.xml', 'styles/az47-contrast.xml',
+  'styles/zt47-one-dark-pro.xml', 'styles/zt47-dracula.xml', 'styles/zt47-tokyo-night.xml',
+  'styles/zt47-catppuccin.xml', 'styles/zt47-github-theme.xml', 'styles/zt47-monokai-pro.xml',
+  'styles/zt47-solarized-dark.xml', 'styles/zt47-night-owl.xml',
   'styles/zt47-midnight.xml', 'styles/zt47-amber.xml', 'styles/zt47-solarized.xml',
   'styles/zt47-forest.xml', 'styles/zt47-plum.xml', 'styles/zt47-rosewood.xml',
   'styles/zt47-arctic.xml', 'styles/zt47-coffee.xml',

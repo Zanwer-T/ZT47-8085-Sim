@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="darkreader-lock" />
   <title>ZT47-8085-Sim — Modern Intel 8085 Microprocessor Studio for Windows, Linux &amp; macOS</title>
-  <meta name="description" content="Fast two-pass Intel 8085 macro assembler, live register &amp; bus debugger, 17 editor themes with theme-synced titlebars, and native dark-emerald glassy installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
+  <meta name="description" content="Fast two-pass Intel 8085 macro assembler, side-by-side register pair &amp; bus debugger, 25 built-in themes with theme-synced titlebars, and native dark-emerald glassy installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <style>
     :root {
@@ -701,7 +701,7 @@
       </a>
       <div class="nav-links">
         <a href="#downloads">Installers</a>
-        <a href="#theme-studio">17 Themes</a>
+        <a href="#theme-studio">25 Themes</a>
         <a href="#features">Architecture</a>
         <a href="#shortcuts">Shortcuts</a>
         <a href="userguide.htm">Interactive Guide &amp; Tour</a>
@@ -718,7 +718,7 @@
           <div class="eyebrow">Intel 8085 Microprocessor Studio</div>
           <h1>Assemble, Trace &amp; Debug in <span class="accent">Crystal Clarity.</span></h1>
           <p class="hero-sub">
-            ZT47-8085-Sim unites a blazing-fast two-pass Intel 8085 macro assembler, dark-green highlighted source editor, live register &amp; flag inspector cards, 64&nbsp;KB memory watchpoints, and 17 theme-synced workspaces across Windows, Linux, and macOS.
+            ZT47-8085-Sim unites a blazing-fast two-pass Intel 8085 macro assembler, dark-green highlighted source editor, side-by-side 8085 register pair &amp; flag inspector cards (<code>BC</code>, <code>DE</code>, <code>HL</code>, <code>A | PSW</code>, <code>PC | SP</code>), 64&nbsp;KB memory watchpoints, and 25 theme-synced workspaces across Windows, Linux, and macOS.
           </p>
           <div class="hero-actions">
             <a href="#downloads" id="hero-primary-dl" class="btn-primary">
@@ -748,7 +748,7 @@
     <section id="downloads">
       <div class="section-head">
         <h2>Native Graphical Installers for Every Platform</h2>
-        <p>Every platform ships with the dark-emerald glassy 4-step Setup Wizard, clean uninstaller, 17 editor themes, 10 sample 8085 programs, and offline HTML User Guide.</p>
+        <p>Every platform ships with the dark-emerald glassy 4-step Setup Wizard, clean uninstaller, 25 built-in themes, 10 sample 8085 programs, and offline HTML User Guide.</p>
       </div>
       <div class="dl-grid">
         <!-- Windows -->
@@ -764,7 +764,7 @@
             </ul>
           </div>
           <div>
-            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (20.6 MB)</a>
+            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (20.9 MB)</a>
             <div class="code-mini">ZT47-8085-Sim-Installer.exe /SILENT</div>
           </div>
         </div>
@@ -807,22 +807,28 @@
       </div>
     </section>
 
-    <!-- Live Interactive 17-Theme Preview Studio -->
+    <!-- Live Interactive 25-Theme Preview Studio -->
     <section id="theme-studio">
       <div class="section-head">
-        <h2>17 Built-In Themes with Dynamic Titlebar Sync</h2>
-        <p>Click any preset below to preview how ZT47-8085-Sim synchronizes the native OS window titlebar, editor syntax scheme, dark-green execution trace highlight, and live CPU register cards.</p>
+        <h2>25 Built-In Themes with Quick Switch &amp; Settings</h2>
+        <p>Quick-switch between ZT47, Light, Dark, and the Top 10 Famous Themes under View → Theme, or browse all 25 themes in Settings with live OS titlebar &amp; syntax synchronization.</p>
       </div>
       <div class="studio-wrap">
         <div class="theme-pills" id="theme-pills">
           <button class="theme-btn active" data-theme="zt47">ZT47 (Emerald Glass)</button>
-          <button class="theme-btn" data-theme="contrast">High Contrast (Pure Black + Green)</button>
-          <button class="theme-btn" data-theme="dark">Dark (Dark-Green Highlights)</button>
-          <button class="theme-btn" data-theme="light">Light (Dark-Green Highlights)</button>
-          <button class="theme-btn" data-theme="midnight">Midnight Blue</button>
-          <button class="theme-btn" data-theme="amber">Amber Terminal</button>
-          <button class="theme-btn" data-theme="phosphor">Phosphor Green</button>
-          <button class="theme-btn" data-theme="solarized">Solarized Light</button>
+          <button class="theme-btn" data-theme="contrast">High Contrast</button>
+          <button class="theme-btn" data-theme="dark">Dark</button>
+          <button class="theme-btn" data-theme="light">Light</button>
+          <button class="theme-btn" data-theme="onedark">One Dark Pro</button>
+          <button class="theme-btn" data-theme="dracula">Dracula</button>
+          <button class="theme-btn" data-theme="tokyo">Tokyo Night</button>
+          <button class="theme-btn" data-theme="catppuccin">Catppuccin</button>
+          <button class="theme-btn" data-theme="github">GitHub Theme</button>
+          <button class="theme-btn" data-theme="gruvbox">Gruvbox</button>
+          <button class="theme-btn" data-theme="nord">Nord</button>
+          <button class="theme-btn" data-theme="monokai">Monokai Pro</button>
+          <button class="theme-btn" data-theme="solarizeddark">Solarized</button>
+          <button class="theme-btn" data-theme="nightowl">Night Owl</button>
         </div>
 
         <div class="mock-window" id="mock-win">
@@ -882,8 +888,8 @@
         </div>
         <div class="feat-card">
           <div class="feat-icon">🟢</div>
-          <h3>Live Register &amp; Flag Diffing</h3>
-          <p>Every single-step highlights the exact registers and PSW flags (<code>S</code>, <code>Z</code>, <code>AC</code>, <code>P</code>, <code>CY</code>) mutated by the instruction in crisp emerald contrast.</p>
+          <h3>Side-by-Side Register Pairs &amp; Flag Diffing</h3>
+          <p>Displays <code>PC | SP</code>, <code>A | PSW</code>, and grouped <code>BC</code>, <code>DE</code>, <code>HL</code> register pairs beside each other with live 16-bit pair readouts and instant highlight diffing for mutated registers and flags (<code>S</code>, <code>Z</code>, <code>AC</code>, <code>P</code>, <code>CY</code>, <code>IE</code>).</p>
         </div>
         <div class="feat-card">
           <div class="feat-icon">🧭</div>
@@ -994,7 +1000,7 @@
         }
       }
 
-      // 3. Interactive 17-Theme Studio Switcher
+      // 3. Interactive 25-Theme Studio Switcher
       var presets = {
         zt47: {
           name: "ZT47",
@@ -1020,29 +1026,65 @@
           edBg: "#fcfdfd", edFg: "#1b2226", inspBg: "#f4f6f8",
           traceBg: "#cde8d8", traceFg: "#0b3d22", op: "#145a35", cm: "#5c666d"
         },
-        midnight: {
-          name: "Midnight Blue",
-          tbBg: "#1b2940", tbFg: "#eaf1ff", border: "#58708f",
-          edBg: "#121c2f", edFg: "#eaf1ff", inspBg: "#162338",
-          traceBg: "#284d72", traceFg: "#f0f8ff", op: "#9dd0ff", cm: "#7e97b8"
+        onedark: {
+          name: "One Dark Pro",
+          tbBg: "#21252b", tbFg: "#abb2bf", border: "#3e4451",
+          edBg: "#282c34", edFg: "#abb2bf", inspBg: "#21252b",
+          traceBg: "#323846", traceFg: "#e5ecf7", op: "#c678dd", cm: "#5c6370"
         },
-        amber: {
-          name: "Amber Terminal",
-          tbBg: "#2c2110", tbFg: "#ffe1a0", border: "#946d37",
-          edBg: "#1a1308", edFg: "#ffd98a", inspBg: "#22190b",
-          traceBg: "#553815", traceFg: "#fff1c4", op: "#ffb74d", cm: "#b08848"
+        dracula: {
+          name: "Dracula",
+          tbBg: "#21222c", tbFg: "#f8f8f2", border: "#44475a",
+          edBg: "#282a36", edFg: "#f8f8f2", inspBg: "#21222c",
+          traceBg: "#44475a", traceFg: "#f8f8f2", op: "#ff79c6", cm: "#6272a4"
         },
-        phosphor: {
-          name: "Phosphor Green",
-          tbBg: "#132419", tbFg: "#9ef7b2", border: "#3a754d",
-          edBg: "#0b160f", edFg: "#9ef7b2", inspBg: "#102016",
-          traceBg: "#204a30", traceFg: "#e4ffea", op: "#69f0ae", cm: "#579e6e"
+        tokyo: {
+          name: "Tokyo Night",
+          tbBg: "#16161e", tbFg: "#c0caf5", border: "#2f3549",
+          edBg: "#1a1b26", edFg: "#c0caf5", inspBg: "#16161e",
+          traceBg: "#283457", traceFg: "#c0caf5", op: "#9d7cd8", cm: "#565f89"
         },
-        solarized: {
-          name: "Solarized Light",
-          tbBg: "#eee8d5", tbFg: "#324c56", border: "#7a8a85",
-          edBg: "#fdf6e3", edFg: "#324c56", inspBg: "#f3ecd8",
-          traceBg: "#d5e7df", traceFg: "#17433e", op: "#268bd2", cm: "#7a8a85"
+        catppuccin: {
+          name: "Catppuccin",
+          tbBg: "#181825", tbFg: "#cdd6f4", border: "#45475a",
+          edBg: "#1e1e2e", edFg: "#cdd6f4", inspBg: "#181825",
+          traceBg: "#313244", traceFg: "#cdd6f4", op: "#cba6f7", cm: "#6c7086"
+        },
+        github: {
+          name: "GitHub Theme",
+          tbBg: "#0d1117", tbFg: "#e6edf3", border: "#30363d",
+          edBg: "#0d1117", edFg: "#e6edf3", inspBg: "#161b22",
+          traceBg: "#1c3c6b", traceFg: "#e6edf3", op: "#ff7b72", cm: "#8b949e"
+        },
+        gruvbox: {
+          name: "Gruvbox",
+          tbBg: "#282828", tbFg: "#ebdbb2", border: "#665c54",
+          edBg: "#1d2021", edFg: "#ebdbb2", inspBg: "#282828",
+          traceBg: "#504945", traceFg: "#fbf1c7", op: "#fabd2f", cm: "#928374"
+        },
+        nord: {
+          name: "Nord",
+          tbBg: "#283040", tbFg: "#eceff4", border: "#596b88",
+          edBg: "#1e2430", edFg: "#eceff4", inspBg: "#283040",
+          traceBg: "#334d66", traceFg: "#eff8ff", op: "#88c0d0", cm: "#616e88"
+        },
+        monokai: {
+          name: "Monokai Pro",
+          tbBg: "#221f22", tbFg: "#fcfcfa", border: "#5b595c",
+          edBg: "#2d2a2e", edFg: "#fcfcfa", inspBg: "#221f22",
+          traceBg: "#49464b", traceFg: "#fcfcfa", op: "#ff6188", cm: "#727072"
+        },
+        solarizeddark: {
+          name: "Solarized",
+          tbBg: "#00212b", tbFg: "#93a1a1", border: "#1b4b59",
+          edBg: "#002b36", edFg: "#93a1a1", inspBg: "#00212b",
+          traceBg: "#073642", traceFg: "#fdf6e3", op: "#268bd2", cm: "#586e75"
+        },
+        nightowl: {
+          name: "Night Owl",
+          tbBg: "#01111d", tbFg: "#d6deeb", border: "#1d3b53",
+          edBg: "#011627", edFg: "#d6deeb", inspBg: "#01111d",
+          traceBg: "#1d3b53", traceFg: "#d6deeb", op: "#c792ea", cm: "#637777"
         }
       };
 

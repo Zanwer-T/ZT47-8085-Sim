@@ -8,10 +8,10 @@
 
 [![Version](https://img.shields.io/badge/version-1.4.1-10b981?style=for-the-badge)](../../releases/latest)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-059669?style=for-the-badge)](#cross-platform-installers)
-[![Themes](https://img.shields.io/badge/themes-17%20Built--In-047857?style=for-the-badge)](#17-built-in-themes--titlebar-sync)
+[![Themes](https://img.shields.io/badge/themes-25%20Built--In-047857?style=for-the-badge)](#25-built-in-themes--titlebar-sync)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-065f46?style=for-the-badge)](COPYING)
 
-[**⬇ Download Installers**](https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest) · [**🌐 Live Website & Tour**](https://zanwer-t.github.io/ZT47-8085-Sim/) · [**📘 Interactive User Guide**](https://zanwer-t.github.io/ZT47-8085-Sim/userguide.htm) · [**🎨 Theme Matrix**](#17-built-in-themes--titlebar-sync) · [**⌨️ Keyboard Shortcuts**](#keyboard-shortcuts) · [**🛠 Build from Source**](#building-from-source)
+[**⬇ Download Installers**](https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest) · [**🌐 Live Website & Tour**](https://zanwer-t.github.io/ZT47-8085-Sim/) · [**📘 Interactive User Guide**](https://zanwer-t.github.io/ZT47-8085-Sim/userguide.htm) · [**🎨 Theme Matrix**](#25-built-in-themes--titlebar-sync) · [**⌨️ Keyboard Shortcuts**](#keyboard-shortcuts) · [**🛠 Build from Source**](#building-from-source)
 
 </div>
 
@@ -98,18 +98,15 @@ chmod +x ZT47-8085-Sim-macOS-Installer.command
 
 ---
 
-## 17 Built-In Themes & Titlebar Sync
+## 25 Built-In Themes & Titlebar Sync
 
-Switch themes live under **`View → Theme`**. Every preset updates the editor syntax highlighting, execution trace bar, register diff cards, and native OS top titlebar simultaneously:
+Quick-switch between **`System`**, **`Light`**, **`Dark`**, **`High Contrast`**, **`ZT47`**, and the **Top 10 Famous Themes** directly under **`View → Theme`**, or open **`All Themes in Settings…`** (`File → All Themes in Settings…` / `View → All Themes in Settings…`) to search and live-preview all **25 built-in themes**:
 
-| Order | Theme Name | Palette Profile | Style Scheme |
+| Order | Theme Group | Included Themes | Style Scheme |
 | :---: | :--- | :--- | :--- |
-| 1 | **System** | Follows OS light/dark preference with dark-green `#165b37` highlights | Adaptive |
-| 2 | **Light** | Clean daylight surface (`#fcfdfd`) with crisp dark-green `#165b37` accents | `az47-light.xml` |
-| 3 | **Dark** | Neutral charcoal studio (`#14171a`) with dark-green `#185c37` selection & trace | `az47-dark.xml` |
-| 4 | **ZT47** | Signature deep emerald crystal glass (`#04110b` / `#071b12` / `#34d399`) | `zt47-emerald.xml` |
-| 5 | **High Contrast** | Pure pitch-black `#000000` canvas with razor-sharp neon green `#39ff7a` text | `az47-contrast.xml` |
-| 6–17 | **Studio Presets** | *Midnight Blue*, *Amber Terminal*, *Solarized Light*, *Forest*, *Plum*, *Rosewood*, *Arctic*, *Coffee*, *Nordic Frost*, *Gruvbox Warm*, *Phosphor Green*, *Paper Sepia* | `zt47-*.xml` |
+| 1–5 | **Core Themes** | **System** (OS Auto), **Light**, **Dark**, **High Contrast** (Pure `#000000` + Neon Green), **ZT47** (Deep Emerald Glass) | `az47-*.xml`, `zt47-emerald.xml` |
+| 6–15 | **Top 10 Famous Themes** | **One Dark Pro**, **Dracula**, **Tokyo Night**, **Catppuccin**, **GitHub Theme**, **Gruvbox**, **Nord**, **Monokai Pro**, **Solarized**, **Night Owl** | `zt47-*.xml` |
+| 16–25 | **Studio Presets** | *Midnight Blue*, *Amber Terminal*, *Solarized Light*, *Forest*, *Plum*, *Rosewood*, *Arctic*, *Coffee*, *Phosphor Green*, *Paper Sepia* | `zt47-*.xml` |
 
 ---
 

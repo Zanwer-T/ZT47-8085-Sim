@@ -28,6 +28,7 @@ void on_debug_activate (GtkAction *action, gpointer data);
 void on_zoom_in_activate (GtkAction *action, gpointer data);
 void on_zoom_out_activate (GtkAction *action, gpointer data);
 void on_keybindings_activate (GtkAction *action, gpointer data);
+void on_theme_settings_activate (GtkAction *action, gpointer data);
 void on_pause_execution_activate (GtkAction *action, gpointer data);
 void on_continue_execution_activate (GtkAction *action, gpointer data);
 void on_run_to_cursor_activate (GtkAction *action, gpointer data);

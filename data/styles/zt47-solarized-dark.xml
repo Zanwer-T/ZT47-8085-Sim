@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-solarized-dark" name="Solarized" version="1.0">
+  <style name="text" foreground="#93a1a1" background="#002b36"/>
+  <style name="selection" foreground="#fdf6e3" background="#268bd2"/>
+  <style name="selection-unfocused" foreground="#93a1a1" background="#073642"/>
+  <style name="cursor" foreground="#268bd2"/>
+  <style name="line-numbers" foreground="#586e75" background="#00212b"/>
+  <style name="current-line" background="#073642"/>
+  <style name="bracket-match" foreground="#fdf6e3" background="#268bd2" bold="true"/>
+  <style name="def:comment" foreground="#586e75" italic="true"/>
+  <style name="def:keyword" foreground="#859900" bold="true"/>
+  <style name="def:type" foreground="#b58900"/>
+  <style name="def:decimal" foreground="#d33682"/>
+  <style name="def:base-n-integer" foreground="#d33682"/>
+  <style name="def:preprocessor" foreground="#268bd2" bold="true"/>
+</style-scheme>

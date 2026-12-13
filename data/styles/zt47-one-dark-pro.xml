@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-one-dark-pro" name="One Dark Pro" version="1.0">
+  <style name="text" foreground="#abb2bf" background="#282c34"/>
+  <style name="selection" foreground="#ffffff" background="#3e4451"/>
+  <style name="selection-unfocused" foreground="#abb2bf" background="#323842"/>
+  <style name="cursor" foreground="#528bff"/>
+  <style name="line-numbers" foreground="#5c6370" background="#21252b"/>
+  <style name="current-line" background="#2c313c"/>
+  <style name="bracket-match" foreground="#ffffff" background="#3e4451" bold="true"/>
+  <style name="def:comment" foreground="#5c6370" italic="true"/>
+  <style name="def:keyword" foreground="#c678dd" bold="true"/>
+  <style name="def:type" foreground="#e5c07b"/>
+  <style name="def:decimal" foreground="#d19a66"/>
+  <style name="def:base-n-integer" foreground="#d19a66"/>
+  <style name="def:preprocessor" foreground="#61afef" bold="true"/>
+</style-scheme>

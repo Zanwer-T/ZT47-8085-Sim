@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-tokyo-night" name="Tokyo Night" version="1.0">
+  <style name="text" foreground="#c0caf5" background="#1a1b26"/>
+  <style name="selection" foreground="#ffffff" background="#364a82"/>
+  <style name="selection-unfocused" foreground="#c0caf5" background="#283457"/>
+  <style name="cursor" foreground="#7aa2f7"/>
+  <style name="line-numbers" foreground="#565f89" background="#16161e"/>
+  <style name="current-line" background="#24283b"/>
+  <style name="bracket-match" foreground="#ffffff" background="#364a82" bold="true"/>
+  <style name="def:comment" foreground="#565f89" italic="true"/>
+  <style name="def:keyword" foreground="#9d7cd8" bold="true"/>
+  <style name="def:type" foreground="#2ac3de"/>
+  <style name="def:decimal" foreground="#ff9e64"/>
+  <style name="def:base-n-integer" foreground="#ff9e64"/>
+  <style name="def:preprocessor" foreground="#7aa2f7" bold="true"/>
+</style-scheme>

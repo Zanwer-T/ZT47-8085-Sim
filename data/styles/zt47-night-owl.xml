@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-night-owl" name="Night Owl" version="1.0">
+  <style name="text" foreground="#d6deeb" background="#011627"/>
+  <style name="selection" foreground="#ffffff" background="#1d3b53"/>
+  <style name="selection-unfocused" foreground="#d6deeb" background="#0b253a"/>
+  <style name="cursor" foreground="#82aaff"/>
+  <style name="line-numbers" foreground="#4b6479" background="#01111d"/>
+  <style name="current-line" background="#0b253a"/>
+  <style name="bracket-match" foreground="#ffffff" background="#1d3b53" bold="true"/>
+  <style name="def:comment" foreground="#637777" italic="true"/>
+  <style name="def:keyword" foreground="#c792ea" bold="true"/>
+  <style name="def:type" foreground="#ffcb8b"/>
+  <style name="def:decimal" foreground="#f78c6c"/>
+  <style name="def:base-n-integer" foreground="#f78c6c"/>
+  <style name="def:preprocessor" foreground="#82aaff" bold="true"/>
+</style-scheme>

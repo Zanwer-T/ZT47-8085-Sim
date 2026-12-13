@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-catppuccin" name="Catppuccin" version="1.0">
+  <style name="text" foreground="#cdd6f4" background="#1e1e2e"/>
+  <style name="selection" foreground="#ffffff" background="#45475a"/>
+  <style name="selection-unfocused" foreground="#cdd6f4" background="#313244"/>
+  <style name="cursor" foreground="#89b4fa"/>
+  <style name="line-numbers" foreground="#6c7086" background="#181825"/>
+  <style name="current-line" background="#2a2b3d"/>
+  <style name="bracket-match" foreground="#ffffff" background="#45475a" bold="true"/>
+  <style name="def:comment" foreground="#6c7086" italic="true"/>
+  <style name="def:keyword" foreground="#cba6f7" bold="true"/>
+  <style name="def:type" foreground="#f9e2af"/>
+  <style name="def:decimal" foreground="#fab387"/>
+  <style name="def:base-n-integer" foreground="#fab387"/>
+  <style name="def:preprocessor" foreground="#89b4fa" bold="true"/>
+</style-scheme>

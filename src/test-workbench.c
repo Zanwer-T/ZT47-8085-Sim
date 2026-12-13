@@ -223,8 +223,9 @@ check_layout_and_portable_docs (void)
   g_assert_nonnull (find_label_with_prefix (vbox_data, "0000h"));
   g_assert_nonnull (find_label_with_prefix (vbox_data, "FFFFh"));
 
-  /* Every register (11: PC, SP, A..L, INT, PSW) and flag (6: S, Z, AC, P, CY, IE) must be boxed. */
+  /* Every register (11: PC, SP, A..L, INT, PSW), 3 register pairs (BC, DE, HL), and 6 flags must be boxed. */
   g_assert_cmpuint (count_descendants_with_class (vbox_data, "zt47-cpu-group"), ==, 2);
+  g_assert_cmpuint (count_descendants_with_class (vbox_data, "zt47-pair-card"), ==, 3);
   g_assert_cmpuint (count_descendants_with_class (vbox_data, "zt47-reg-box"), ==, 11);
   g_assert_cmpuint (count_descendants_with_class (vbox_data, "zt47-flag-box"), ==, 6);
 
@@ -711,17 +712,21 @@ check_safe_save_diagnostics_examples_and_themes (void)
   g_free (cancel_save.seen_title);
   gtk_text_buffer_set_modified (GTK_TEXT_BUFFER (app->editor->buffer), FALSE);
 
-  /* Switch through all 17 themes and confirm preference persistence. */
+  /* Switch through all 25 themes and confirm preference persistence. */
   const gchar *theme_action_names[] = {
     "ThemeSystem", "ThemeLight", "ThemeDark", "ThemeZT47", "ThemeContrast",
+    "ThemeOneDarkPro", "ThemeDracula", "ThemeTokyoNight", "ThemeCatppuccin",
+    "ThemeGitHub", "ThemeGruvbox", "ThemeNordic", "ThemeMonokaiPro",
+    "ThemeSolarizedDark", "ThemeNightOwl",
     "ThemeMidnight", "ThemeAmber", "ThemeForest", "ThemePlum",
-    "ThemeRosewood", "ThemeArctic", "ThemeCoffee", "ThemeNordic",
-    "ThemeGruvbox", "ThemePhosphor", "ThemeSepia", "ThemeSolarized"
+    "ThemeRosewood", "ThemeArctic", "ThemeCoffee",
+    "ThemePhosphor", "ThemeSepia", "ThemeSolarized"
   };
   GtkActionGroup *menu_actions = NULL;
   g_object_get (lookup_action_widget (app->window_main, "run"),
                 "action-group", &menu_actions, NULL);
   g_assert_nonnull (menu_actions);
+  g_assert_nonnull (gtk_action_group_get_action (menu_actions, "ThemeSettings"));
 
   for (guint i = 0; i < G_N_ELEMENTS (theme_action_names); ++i)
     {

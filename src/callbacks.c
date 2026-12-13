@@ -35,6 +35,7 @@
 #include "file-op.h"
 #include "gui-debugger.h"
 #include "gui-keybinds.h"
+#include "gui-theme.h"
 #include "gui-list-memory.h"
 #include "gui-list-io.h"
 
@@ -734,6 +735,14 @@ on_debug_activate (GtkAction *action, gpointer data)
   (void) data;
   if (b_get_state () == B_STATE_IDLE && assemble_editor ())
     b_enter_debug_mode ();
+}
+
+void
+on_theme_settings_activate (GtkAction *action, gpointer data)
+{
+  (void) action;
+  (void) data;
+  gui_theme_show_settings_dialog (GTK_WINDOW (app->window_main));
 }
 
 void

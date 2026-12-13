@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style-scheme id="zt47-github-theme" name="GitHub Theme" version="1.0">
+  <style name="text" foreground="#e6edf3" background="#0d1117"/>
+  <style name="selection" foreground="#ffffff" background="#1f6feb"/>
+  <style name="selection-unfocused" foreground="#e6edf3" background="#1c3c6b"/>
+  <style name="cursor" foreground="#58a6ff"/>
+  <style name="line-numbers" foreground="#6e7681" background="#0d1117"/>
+  <style name="current-line" background="#161b22"/>
+  <style name="bracket-match" foreground="#ffffff" background="#1f6feb" bold="true"/>
+  <style name="def:comment" foreground="#8b949e" italic="true"/>
+  <style name="def:keyword" foreground="#ff7b72" bold="true"/>
+  <style name="def:type" foreground="#ffa657"/>
+  <style name="def:decimal" foreground="#79c0ff"/>
+  <style name="def:base-n-integer" foreground="#79c0ff"/>
+  <style name="def:preprocessor" foreground="#d2a8ff" bold="true"/>
+</style-scheme>

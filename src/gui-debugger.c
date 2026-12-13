@@ -41,6 +41,8 @@ static const IdOpcode *instruction_by_opcode[EEF_DATA_T_MAX + 1];
 static GtkWidget *pc_box, *pc_label, *status_label, *instruction_label;
 static GtkWidget *field_boxes[FIELD_COUNT];
 static GtkWidget *field_labels[FIELD_COUNT];
+static GtkWidget *pair_cards[3];
+static GtkWidget *pair_value_labels[3];
 static GtkWidget *trace_detail, *write_buttons[2];
 static GtkNotebook *inspector_notebook;
 static GtkListStore *trace_store;
@@ -548,19 +550,67 @@ make_cpu_box (const gchar *title_text, const gchar *initial_value,
   return box;
 }
 
+static GtkWidget *
+make_pair_card (const gchar *pair_title, const gchar *pair_tooltip,
+                guint high_field, guint low_field,
+                GtkWidget **out_pair_value)
+{
+  GtkWidget *card = gtk_box_new (GTK_ORIENTATION_VERTICAL, 3);
+  GtkWidget *header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
+  GtkWidget *title = debug_label (pair_title, "zt47-pair-title");
+  GtkWidget *pair_val = debug_label ("0000h", "zt47-pair-value");
+  GtkWidget *row = gtk_grid_new ();
+
+  gtk_style_context_add_class (gtk_widget_get_style_context (card), "zt47-pair-card");
+  gtk_widget_set_tooltip_text (card, pair_tooltip);
+
+  gtk_widget_set_halign (pair_val, GTK_ALIGN_END);
+  gtk_label_set_xalign (GTK_LABEL (pair_val), 1.0f);
+  gtk_box_pack_start (GTK_BOX (header), title, FALSE, FALSE, 0);
+  gtk_box_pack_end (GTK_BOX (header), pair_val, TRUE, TRUE, 0);
+  gtk_box_pack_start (GTK_BOX (card), header, FALSE, TRUE, 0);
+
+  gtk_grid_set_column_homogeneous (GTK_GRID (row), TRUE);
+  gtk_grid_set_column_spacing (GTK_GRID (row), 5);
+  field_boxes[high_field] = make_cpu_box (field_names[high_field], "00", "zt47-reg-box",
+                                          "az47-value", TRUE, &field_labels[high_field]);
+  field_boxes[low_field] = make_cpu_box (field_names[low_field], "00", "zt47-reg-box",
+                                         "az47-value", TRUE, &field_labels[low_field]);
+  gtk_style_context_add_class (gtk_widget_get_style_context (field_boxes[high_field]),
+                               "zt47-reg-pair-cell");
+  gtk_style_context_add_class (gtk_widget_get_style_context (field_boxes[low_field]),
+                               "zt47-reg-pair-cell");
+  gtk_grid_attach (GTK_GRID (row), field_boxes[high_field], 0, 0, 1, 1);
+  gtk_grid_attach (GTK_GRID (row), field_boxes[low_field], 1, 0, 1, 1);
+  gtk_box_pack_start (GTK_BOX (card), row, FALSE, TRUE, 0);
+
+  *out_pair_value = pair_val;
+  return card;
+}
+
 void
 gui_debugger_attach (GtkWidget *panel, GtkNotebook *notebook)
 {
-  GtkWidget *inspector = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+  GtkWidget *inspector = gtk_box_new (GTK_ORIENTATION_VERTICAL, 7);
   GtkWidget *heading = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   GtkWidget *reg_group = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
   GtkWidget *pointers_grid = gtk_grid_new ();
   GtkWidget *instr_box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
-  GtkWidget *reg8_grid = gtk_grid_new ();
-  GtkWidget *flag_group = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
+  GtkWidget *acc_psw_grid = gtk_grid_new ();
+  GtkWidget *flag_group = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
   GtkWidget *flags_grid = gtk_grid_new ();
   GtkWidget *title = debug_label (_("Registers"), "zt47-section-title");
-  const guint reg8_order[] = { REG_A, REG_B, REG_C, REG_D, REG_E, REG_H, REG_L, REG_INT };
+  const struct
+  {
+    const gchar *title;
+    const gchar *tooltip;
+    guint high_field;
+    guint low_field;
+  } reg_pairs[3] = {
+    { "BC", _("BC register pair (16-bit)"), REG_B, REG_C },
+    { "DE", _("DE register pair (16-bit)"), REG_D, REG_E },
+    { "HL", _("HL register pair (16-bit memory pointer M)"), REG_H, REG_L }
+  };
 
   inspector_notebook = notebook;
   for (gint i = 0; i < asm_id_total_opcodes (); ++i)
@@ -583,6 +633,7 @@ gui_debugger_attach (GtkWidget *panel, GtkNotebook *notebook)
   gtk_box_pack_end (GTK_BOX (heading), status_label, TRUE, TRUE, 0);
   gtk_box_pack_start (GTK_BOX (reg_group), heading, FALSE, TRUE, 0);
 
+  /* 16-bit control pointers: PC beside SP */
   gtk_grid_set_column_homogeneous (GTK_GRID (pointers_grid), TRUE);
   gtk_grid_set_column_spacing (GTK_GRID (pointers_grid), 5);
   pc_box = make_cpu_box ("PC", "0000h", "zt47-reg-box", "az47-pc", FALSE, &pc_label);
@@ -593,6 +644,7 @@ gui_debugger_attach (GtkWidget *panel, GtkNotebook *notebook)
   gtk_grid_attach (GTK_GRID (pointers_grid), field_boxes[REG_SP], 1, 0, 1, 1);
   gtk_box_pack_start (GTK_BOX (reg_group), pointers_grid, FALSE, TRUE, 0);
 
+  /* Live next/last instruction banner */
   gtk_style_context_add_class (gtk_widget_get_style_context (instr_box), "zt47-cpu-box");
   gtk_style_context_add_class (gtk_widget_get_style_context (instr_box), "zt47-instr-box");
   instruction_label = debug_label (_("Awaiting assembly"), "az47-value");
@@ -603,21 +655,30 @@ gui_debugger_attach (GtkWidget *panel, GtkNotebook *notebook)
   gtk_box_pack_start (GTK_BOX (instr_box), instruction_label, TRUE, TRUE, 0);
   gtk_box_pack_start (GTK_BOX (reg_group), instr_box, FALSE, TRUE, 0);
 
-  gtk_grid_set_column_homogeneous (GTK_GRID (reg8_grid), TRUE);
-  gtk_grid_set_column_spacing (GTK_GRID (reg8_grid), 5);
-  gtk_grid_set_row_spacing (GTK_GRID (reg8_grid), 5);
-  for (guint idx = 0; idx < G_N_ELEMENTS (reg8_order); ++idx)
-    {
-      const guint field = reg8_order[idx];
-      field_boxes[field] = make_cpu_box (field_names[field], "00", "zt47-reg-box",
-                                         "az47-value", FALSE, &field_labels[field]);
-      gtk_grid_attach (GTK_GRID (reg8_grid), field_boxes[field], idx % 4, idx / 4, 1, 1);
-    }
-  gtk_box_pack_start (GTK_BOX (reg_group), reg8_grid, FALSE, TRUE, 0);
+  /* Accumulator & Program Status Word pair: A beside PSW */
+  gtk_grid_set_column_homogeneous (GTK_GRID (acc_psw_grid), TRUE);
+  gtk_grid_set_column_spacing (GTK_GRID (acc_psw_grid), 5);
+  field_boxes[REG_A] = make_cpu_box ("A", "00", "zt47-reg-box", "az47-reg-primary",
+                                     FALSE, &field_labels[REG_A]);
+  field_boxes[REG_PSW] = make_cpu_box ("PSW", "0000h", "zt47-reg-box", "az47-reg-primary",
+                                       FALSE, &field_labels[REG_PSW]);
+  gtk_grid_attach (GTK_GRID (acc_psw_grid), field_boxes[REG_A], 0, 0, 1, 1);
+  gtk_grid_attach (GTK_GRID (acc_psw_grid), field_boxes[REG_PSW], 1, 0, 1, 1);
+  gtk_box_pack_start (GTK_BOX (reg_group), acc_psw_grid, FALSE, TRUE, 0);
 
-  field_boxes[REG_PSW] = make_cpu_box ("PSW", "0000h", "zt47-reg-box",
-                                       "az47-value", TRUE, &field_labels[REG_PSW]);
-  gtk_box_pack_start (GTK_BOX (reg_group), field_boxes[REG_PSW], FALSE, TRUE, 0);
+  /* General-purpose register pairs stacked down with high/low bytes beside each other */
+  for (guint p = 0; p < 3; ++p)
+    {
+      pair_cards[p] = make_pair_card (reg_pairs[p].title, reg_pairs[p].tooltip,
+                                      reg_pairs[p].high_field, reg_pairs[p].low_field,
+                                      &pair_value_labels[p]);
+      gtk_box_pack_start (GTK_BOX (reg_group), pair_cards[p], FALSE, TRUE, 0);
+    }
+
+  /* Interrupt register row */
+  field_boxes[REG_INT] = make_cpu_box ("INT", "00", "zt47-reg-box",
+                                       "az47-value", TRUE, &field_labels[REG_INT]);
+  gtk_box_pack_start (GTK_BOX (reg_group), field_boxes[REG_INT], FALSE, TRUE, 0);
   gtk_box_pack_start (GTK_BOX (inspector), reg_group, FALSE, TRUE, 0);
 
   gtk_box_pack_start (GTK_BOX (flag_group), debug_label (_("Flags"), "zt47-section-title"),
@@ -743,6 +804,33 @@ gui_debugger_refresh_registers (gboolean reset)
 
       gtk_widget_set_tooltip_text (target_box,
         changed ? _("Changed on the last instruction") : field_default_tooltip (i));
+    }
+
+  /* Update combined 16-bit pair readouts (BC, DE, HL) and pair-card change highlights */
+  const guint pair_fields[3][2] = {
+    { REG_B, REG_C },
+    { REG_D, REG_E },
+    { REG_H, REG_L }
+  };
+  for (guint p = 0; p < 3; ++p)
+    {
+      if (!pair_value_labels[p] || !pair_cards[p])
+        continue;
+      const guint hi = pair_fields[p][0];
+      const guint lo = pair_fields[p][1];
+      const guint16 pair16 = (guint16) (((current[hi] & 0xFFu) << 8) | (current[lo] & 0xFFu));
+      const gboolean pair_changed = step &&
+        ((current[hi] == step->values[hi] && current[hi] != before[hi]) ||
+         (current[lo] == step->values[lo] && current[lo] != before[lo]));
+      GtkStyleContext *card_style = gtk_widget_get_style_context (pair_cards[p]);
+      gchar ptext[8];
+
+      g_snprintf (ptext, sizeof ptext, "%04Xh", pair16);
+      gtk_label_set_text (GTK_LABEL (pair_value_labels[p]), ptext);
+      if (pair_changed)
+        gtk_style_context_add_class (card_style, "az47-changed");
+      else
+        gtk_style_context_remove_class (card_style, "az47-changed");
     }
 
   gchar address[6];
