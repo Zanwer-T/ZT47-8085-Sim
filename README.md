@@ -6,7 +6,7 @@
 
 **Modern Intel 8085 Microprocessor Simulator, Two-Pass Macro Assembler & Live Bus Debugger**
 
-[![Version](https://img.shields.io/badge/version-1.4.1-10b981?style=for-the-badge)](../../releases/latest)
+[![Version](https://img.shields.io/badge/version-1.4.2-10b981?style=for-the-badge)](../../releases/latest)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-059669?style=for-the-badge)](#cross-platform-installers)
 [![Themes](https://img.shields.io/badge/themes-25%20Built--In-047857?style=for-the-badge)](#25-built-in-themes--titlebar-sync)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-065f46?style=for-the-badge)](COPYING)
