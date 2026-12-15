@@ -109,6 +109,29 @@ impl Default for WatchpointsModal {
     }
 }
 
+struct ShowcaseExporter {
+    out_dir: PathBuf,
+    saved_prefs: AppPreferences,
+    stage: usize,
+    settle_frames: u8,
+    waiting_capture: bool,
+}
+
+fn write_rgba_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> std::io::Result<()> {
+    let file = std::fs::File::create(path)?;
+    let w = std::io::BufWriter::new(file);
+    let mut encoder = png::Encoder::new(w, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder
+        .write_header()
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    writer
+        .write_image_data(rgba)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(())
+}
+
 struct Zt47StudioApp {
     prefs: AppPreferences,
     os_prefers_dark: bool,
@@ -174,6 +197,7 @@ struct Zt47StudioApp {
     allow_immediate_close: bool,
     process_start: Instant,
     bench_report_path: Option<PathBuf>,
+    showcase_exporter: Option<ShowcaseExporter>,
 }
 
 fn install_native_system_fonts(ctx: &egui::Context) {
@@ -297,6 +321,7 @@ impl Zt47StudioApp {
             allow_immediate_close: false,
             process_start: Instant::now(),
             bench_report_path: None,
+            showcase_exporter: None,
         };
 
         if let Some(path) = startup_file {
@@ -309,6 +334,104 @@ impl Zt47StudioApp {
 
     fn current_palette(&self) -> ThemePalette {
         self.prefs.theme.palette(self.os_prefers_dark)
+    }
+
+    fn init_showcase_export(&mut self, out_dir: PathBuf) {
+        let _ = std::fs::create_dir_all(&out_dir);
+        let saved_prefs = self.prefs.clone();
+        self.execute_pending_action(PendingDiscardAction::LoadExample(0));
+        self.prefs.load_address_hex = "4200h".to_string();
+        self.prefs.show_side_inspector = true;
+        self.prefs.font_size = 14.5;
+        self.prefs.left_sidebar_width = 212.0;
+        self.prefs.right_inspector_width = 440.0;
+        self.prefs.diagnostics_height = 120.0;
+        self.breakpoints.clear();
+        self.breakpoints.insert(18);
+        self.breakpoints.insert(25);
+        self.start_debug();
+        for _ in 0..6 {
+            self.step_in();
+        }
+        self.mem_view.focus_address(0x4200);
+        self.showcase_exporter = Some(ShowcaseExporter {
+            out_dir,
+            saved_prefs,
+            stage: 0,
+            settle_frames: 0,
+            waiting_capture: false,
+        });
+        self.apply_showcase_stage(0);
+    }
+
+    fn apply_showcase_stage(&mut self, stage: usize) {
+        self.last_synced_theme = None;
+        self.pc_pulse_until = None;
+        match stage {
+            0 => {
+                self.prefs.theme = ThemeId::ZT47;
+                self.prefs.vim_mode = true;
+                self.sim_state = SimState::Idle;
+                let pos = line_to_char_index(&self.source, 22) + 1;
+                self.cursor_line = 22;
+                self.cursor_char_idx = pos;
+                self.vim.cursor = pos;
+                self.vim.reset_to_normal(&self.source);
+                self.pending_editor_cursor_sync = Some(pos);
+                self.active_tab = InspectorTab::Memory;
+                self.mem_view.focus_address(0x4200);
+                self.scroll_editor_to_line = Some(8);
+                self.focus_editor_next_frame = true;
+                self.statusbar_text =
+                    "Stepped addwithcarry.asm to 420Ah (A = 6Ah, B = 46h) — VIM: NORMAL"
+                        .to_string();
+            }
+            1 => {
+                self.prefs.theme = ThemeId::Dark;
+                self.prefs.vim_mode = true;
+                self.sim_state = SimState::Paused;
+                self.active_tab = InspectorTab::Trace;
+                self.scroll_editor_to_line = Some(8);
+                self.statusbar_text =
+                    "Paused at 420Ah (line 23) — Live 8085 instruction trace".to_string();
+            }
+            2 => {
+                self.prefs.theme = ThemeId::Light;
+                self.prefs.vim_mode = true;
+                self.sim_state = SimState::Idle;
+                let anchor = line_to_char_index(&self.source, 14);
+                let head = line_to_char_index(&self.source, 18) + 1;
+                self.vim.mode = VimSubMode::VisualLine;
+                self.vim.visual_anchor = anchor;
+                self.vim.cursor = head;
+                self.cursor_line = 18;
+                self.cursor_char_idx = head;
+                self.active_tab = InspectorTab::Memory;
+                self.mem_view.focus_address(0x4200);
+                self.scroll_editor_to_line = Some(8);
+                self.focus_editor_next_frame = true;
+                self.statusbar_text =
+                    "Selected 5 lines (VIM: VISUAL LINE) — High-contrast emerald selection"
+                        .to_string();
+            }
+            _ => {
+                self.prefs.theme = ThemeId::HighContrast;
+                self.prefs.vim_mode = true;
+                self.sim_state = SimState::Paused;
+                let pos = line_to_char_index(&self.source, 22) + 1;
+                self.cursor_line = 22;
+                self.cursor_char_idx = pos;
+                self.vim.cursor = pos;
+                self.vim.reset_to_normal(&self.source);
+                self.pending_editor_cursor_sync = Some(pos);
+                self.active_tab = InspectorTab::Memory;
+                self.mem_view.focus_address(0x4200);
+                self.scroll_editor_to_line = Some(8);
+                self.statusbar_text =
+                    "High Contrast (#000000 OLED Black) — Paused at 420Ah (line 23)"
+                        .to_string();
+            }
+        }
     }
 
     fn parse_load_addr_i32(&self) -> i32 {
@@ -3402,6 +3525,68 @@ impl eframe::App for Zt47StudioApp {
         // Floating Modals
         self.render_modals(ctx, &palette);
 
+        // Automated pure-framebuffer showcase PNG exporter (`--export-showcases <dir>`)
+        if self.showcase_exporter.is_some() {
+            let mut captured_img: Option<std::sync::Arc<egui::ColorImage>> = None;
+            ctx.input(|i| {
+                for ev in &i.events {
+                    if let egui::Event::Screenshot { image, .. } = ev {
+                        captured_img = Some(image.clone());
+                    }
+                }
+            });
+
+            let mut next_stage_to_apply: Option<usize> = None;
+            let mut finish_export = false;
+
+            if let Some(exp) = &mut self.showcase_exporter {
+                if let Some(img) = captured_img {
+                    let filename = match exp.stage {
+                        0 => "showcase_zt47.png",
+                        1 => "showcase_dark.png",
+                        2 => "showcase_light.png",
+                        _ => "showcase_contrast.png",
+                    };
+                    let dest = exp.out_dir.join(filename);
+                    let _ = write_rgba_png(
+                        &dest,
+                        img.width() as u32,
+                        img.height() as u32,
+                        img.as_raw(),
+                    );
+                    exp.stage += 1;
+                    exp.settle_frames = 0;
+                    exp.waiting_capture = false;
+                    if exp.stage < 4 {
+                        next_stage_to_apply = Some(exp.stage);
+                    } else {
+                        exp.saved_prefs.save();
+                        finish_export = true;
+                    }
+                } else if !exp.waiting_capture {
+                    exp.settle_frames = exp.settle_frames.saturating_add(1);
+                    if exp.settle_frames >= 4 {
+                        exp.waiting_capture = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                            egui::UserData::default(),
+                        ));
+                    }
+                }
+            }
+
+            if let Some(st) = next_stage_to_apply {
+                self.apply_showcase_stage(st);
+                ctx.request_repaint();
+            } else if finish_export {
+                self.showcase_exporter = None;
+                self.dirty = false;
+                self.allow_immediate_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.request_repaint();
+            }
+        }
+
         if self.trimmed_startup_ws < 3 {
             self.trimmed_startup_ws += 1;
             if self.trimmed_startup_ws == 3 {
@@ -3431,11 +3616,17 @@ fn main() -> eframe::Result<()> {
 
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let mut bench_report: Option<PathBuf> = None;
+    let mut export_showcases: Option<PathBuf> = None;
     let mut startup_file: Option<PathBuf> = None;
     let mut idx = 0;
     while idx < raw_args.len() {
         if raw_args[idx] == "--bench-report" && idx + 1 < raw_args.len() {
             bench_report = Some(PathBuf::from(&raw_args[idx + 1]));
+            idx += 2;
+            continue;
+        }
+        if raw_args[idx] == "--export-showcases" && idx + 1 < raw_args.len() {
+            export_showcases = Some(PathBuf::from(&raw_args[idx + 1]));
             idx += 2;
             continue;
         }
@@ -3450,6 +3641,9 @@ fn main() -> eframe::Result<()> {
         .with_app_id("zt47-8085-sim")
         .with_inner_size([1280.0, 740.0])
         .with_min_inner_size([820.0, 520.0]);
+    if export_showcases.is_some() {
+        viewport = viewport.with_active(false);
+    }
 
     if let Some(icon) = load_window_icon() {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
@@ -3468,6 +3662,9 @@ fn main() -> eframe::Result<()> {
             let mut app = Zt47StudioApp::new(cc, startup_file);
             app.process_start = process_t0;
             app.bench_report_path = bench_report;
+            if let Some(out_dir) = export_showcases {
+                app.init_showcase_export(out_dir);
+            }
             Ok(Box::new(app))
         }),
     )

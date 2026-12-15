@@ -1126,7 +1126,8 @@
           <span class="feature-chip">🟢 Dark-Green Selection &amp; Trace Highlights</span>
           <span class="feature-chip">⌨️ 1-Click Toggleable Vim Mode (Alt+V)</span>
           <span class="feature-chip">🔍 Live Bus &amp; Disassembly Inspector</span>
-          <span class="feature-chip">🎨 17 Built-In Studio Themes</span>
+          <span class="feature-chip">🎨 25 Built-In Studio Themes</span>
+          <span class="feature-chip">↔️ 3-Way Resizable Workbench</span>
         </div>
       </div>
       <div class="hero-logo-pedestal" title="ZT47-8085-Sim Emerald Crystal IC">
@@ -1522,7 +1523,7 @@
         <p>Essential workflows, hidden debugger capabilities, and syntax guidelines to write and debug 8085 programs faster.</p>
       </div>
       <div class="filter-pills" id="tipFilters">
-        <button type="button" class="tip-filter-btn active" data-cat="all">All Tips (9)</button>
+        <button type="button" class="tip-filter-btn active" data-cat="all">All Tips (10)</button>
         <button type="button" class="tip-filter-btn" data-cat="syntax">Assembler &amp; Hex</button>
         <button type="button" class="tip-filter-btn" data-cat="debug">Live Debugging</button>
         <button type="button" class="tip-filter-btn" data-cat="memory">Memory &amp; I/O</button>
@@ -1600,8 +1601,8 @@ Ctrl+R -&gt; Stop &amp; reset registers/flags</div>
         <div class="tip-head"><span class="tip-badge">Personalization</span></div>
         <h3>ZT47 Theme, Adaptive Top Bar &amp; Smooth Zoom</h3>
         <p>Open <strong>View → Theme</strong> to quick-switch between <strong>System</strong>, <strong>Light</strong>, <strong>Dark</strong>, <strong>High Contrast</strong>, <strong>ZT47</strong>, and the <strong>Top 10 Famous Themes</strong> (One Dark Pro, Dracula, Tokyo Night, Catppuccin, GitHub Theme, Gruvbox, Nord, Monokai Pro, Solarized, Night Owl), or open <strong>All Themes in Settings…</strong> to browse all <strong>25 built-in themes</strong>. The Windows top titlebar matches your theme live, and <code>Ctrl + Scroll</code> zooms <code>6–72 pt</code>.</p>
-        <div class="tip-code">%LOCALAPPDATA%\az47-8085-sim\preferences.ini
-Stores: Theme, Editor Font &amp; Keybindings</div>
+        <div class="tip-code">%APPDATA%\zt47-8085-sim\preferences.json
+Stores: Theme, 3-Way Splitters, Vim, Font &amp; Keybinds</div>
       </article>
       <article class="tip-card" data-cat="ui">
         <div class="tip-head"><span class="tip-badge">Modal Editing</span></div>
@@ -1700,7 +1701,7 @@ Stores: Theme, Editor Font &amp; Keybindings</div>
           bullets: [
             "View → Theme puts ZT47, Light, Dark, and the Top 10 Famous Themes (One Dark Pro, Dracula, Tokyo Night, Catppuccin, GitHub Theme, Gruvbox, Nord, Monokai Pro, Solarized, Night Owl) one click away.",
             "Open File/View → All Themes in Settings… for a searchable 25-theme catalog with color swatches, instant live preview, and Restore ZT47 Default.",
-            "Both the native window titlebar and your chosen palette update live and save instantly to %LOCALAPPDATA%\\az47-8085-sim\\preferences.ini."
+            "Both the native window titlebar and your chosen palette (with high-contrast white-on-emerald text selection and 3-way resizable splitters) update live and save instantly to %APPDATA%\\zt47-8085-sim\\preferences.json."
           ],
           previewHtml:
             '<div class="mock-window-bar"><span>zt47 / az47-dark / az47-light</span><span>Selection: #165B37</span></div>' +
@@ -1709,20 +1710,20 @@ Stores: Theme, Editor Font &amp; Keybindings</div>
             '<div><span style="color:#8d969e;">0003</span>  <span style="color:#56d98e;font-weight:700;">HLT</span></div>'
         },
         {
-          shortTitle: "Font & Smooth Zoom",
-          menu: "Editor • Ctrl+Plus / Ctrl+Minus / Ctrl+Scroll",
-          title: "Typography & Instant Mouse-Wheel Font Zoom",
-          lead: "Scale assembly code from compact 6 pt overview up to 72 pt classroom projection size with zero lag and automatic persistence.",
+          shortTitle: "Zoom & Vim Mode",
+          menu: "Editor • Ctrl+Scroll / Alt+V (1-Click Vim Mode)",
+          title: "Smooth Mouse-Wheel Zoom & 1-Click Toggleable Vim Mode",
+          lead: "Scale assembly code effortlessly with Ctrl+Scroll and toggle full modal Vim editing ON or OFF anytime with a single click or Alt+V.",
           bullets: [
-            "Hold Ctrl and roll your mouse wheel (or trackpad two-finger scroll) anywhere over the editor to zoom smoothly.",
-            "Press Ctrl + = / Ctrl + + to zoom in, or Ctrl + - to zoom out.",
-            "Font family, weight, and size persist automatically across restarts."
+            "Hold Ctrl and roll your mouse wheel anywhere over the editor (or press Ctrl++ / Ctrl+-) to zoom smoothly with automatic persistence.",
+            "Click the Vim: OFF / VIM: NORMAL badge on the toolbar or status bar (or press Alt+V / :novim) to toggle Vim Mode ON or OFF instantly.",
+            "Includes Normal block cursor, Insert, Visual (v/V), Replace (R), gcc ';' comment toggle, gUU uppercase mnemonics, and :asm / :run / :dbg / :bp Ex commands."
           ],
           previewHtml:
-            '<div class="mock-window-bar"><span>preferences.ini → [Editor]</span><span>Range: 6pt – 72pt</span></div>' +
-            '<div style="font-size:0.78rem;color:var(--text-dim);">Font = Consolas Bold 16</div>' +
+            '<div class="mock-window-bar"><span>preferences.json → Editor &amp; Vim</span><span>Alt + V • 1-Click Toggle</span></div>' +
+            '<div style="font-size:0.78rem;color:var(--text-dim);">Font: Consolas 14.5pt  •  Mode: VIM: NORMAL</div>' +
             '<div style="font-size:1.18rem;color:#fff;padding:8px 0;"><strong>LXI</strong> H, <span style="color:#f2be8f;">4200h</span></div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;"><kbd>Ctrl + Scroll ↑</kbd><kbd>Ctrl + +</kbd><kbd>Ctrl + -</kbd></div>'
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;"><kbd>Alt + V</kbd><kbd>Ctrl + Scroll ↑</kbd><kbd>:asm</kbd><kbd>:run</kbd></div>'
         },
         {
           shortTitle: "Custom Keybinds",

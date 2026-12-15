@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="darkreader-lock" />
   <title>ZT47-8085-Sim v1.5.0 — 100% Pure-Rust Intel 8085 Microprocessor Studio for Windows, Linux &amp; macOS</title>
-  <meta name="description" content="100% Pure-Rust Intel 8085 microprocessor simulator (59 MIPS / 325 MHz, 4.5 MB single binary, zero GTK/DLL bloat), two-pass macro assembler, O(1) virtualized 64 KB memory debugger, 17 native themes with OS titlebar sync, and dark-emerald graphical installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
+  <meta name="description" content="100% Pure-Rust Intel 8085 microprocessor simulator (59 MIPS / 325 MHz, 4.7 MB single binary, zero GTK/DLL bloat), 3-way resizable workbench, 1-click toggleable Vim Mode (Alt+V), two-pass macro assembler, O(1) virtualized 64 KB memory debugger, 25 native themes with OS titlebar sync, and dark-emerald DWM Acrylic installers for Windows (2.6 MB), Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <style>
     :root {
@@ -578,6 +578,61 @@
       justify-content: space-between;
     }
 
+    /* Showcase Cards & Studio Preset Strip */
+    .preset-strip {
+      margin-top: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .preset-strip span:not(:first-child) {
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(5, 19, 13, 0.72);
+      border: 1px solid rgba(52, 211, 153, 0.18);
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    .cards-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .shot-card {
+      padding: 22px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .shot-card h3 {
+      font-size: 1.14rem;
+      color: var(--text-main);
+    }
+
+    .shot-card p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .shot-card img {
+      width: 100%;
+      border-radius: 13px;
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      margin-top: 4px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+
     /* Feature Grid */
     .feat-grid {
       display: grid;
@@ -679,7 +734,8 @@
         text-align: left;
       }
       .dl-grid,
-      .feat-grid {
+      .feat-grid,
+      .cards-2 {
         grid-template-columns: 1fr;
       }
       .mock-body {
@@ -701,11 +757,12 @@
       </a>
       <div class="nav-links">
         <a href="#downloads">Installers</a>
-        <a href="#theme-studio">17 Themes</a>
+        <a href="#theme-studio">25 Themes</a>
+        <a href="#showcase">Showcase</a>
         <a href="#features">Architecture</a>
         <a href="#shortcuts">Shortcuts</a>
         <a href="userguide.htm">Interactive Guide &amp; Tour</a>
-        <a href="https://github.com" id="nav-repo-link" class="nav-cta">GitHub Release</a>
+        <a href="https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest" id="nav-repo-link" class="nav-cta">GitHub Release</a>
       </div>
     </nav>
   </div>
@@ -718,22 +775,22 @@
           <div class="eyebrow">100% Pure-Rust Intel 8085 Studio • Zero GTK</div>
           <h1>Assemble, Trace &amp; Debug in <span class="accent">Crystal Clarity.</span></h1>
           <p class="hero-sub">
-            Rewritten 1:1 in pure, crash-proof Rust: a 4.5&nbsp;MB self-contained native binary with zero external GTK/DLL dependencies, 3.5&nbsp;MB private heap, 325&nbsp;MHz simulated 8085 speed, O(1) virtualized 64&nbsp;KB RAM &amp; 256-port I/O tables, side-by-side register pair cards (<code>BC</code>, <code>DE</code>, <code>HL</code>, <code>A | PSW</code>, <code>PC | SP</code>), and 17 theme-synced workspaces across Windows, Linux, and macOS.
+            Rewritten 1:1 in pure, crash-proof Rust: a 4.7&nbsp;MB self-contained native binary with zero external GTK/DLL dependencies, 3-way smoothly resizable studio splitters, <strong>1-click toggleable Vim Mode</strong> (<code>Alt+V</code>), 325&nbsp;MHz simulated 8085 speed, O(1) virtualized 64&nbsp;KB RAM &amp; 256-port I/O tables, side-by-side register pair cards (<code>BC</code>, <code>DE</code>, <code>HL</code>, <code>A | PSW</code>, <code>PC | SP</code>), crisp high-contrast text selection, and <strong>25 theme-synced workspaces</strong> across Windows, Linux, and macOS.
           </p>
           <div class="hero-actions">
-            <a href="#downloads" id="hero-primary-dl" class="btn-primary">
-              <span>Download Pure-Rust Installer (v1.5.0)</span>
+            <a href="https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest" id="hero-primary-dl" class="btn-primary">
+              <span>Download Installer (v1.5.0)</span>
             </a>
             <a href="userguide.htm#options-tour" class="btn-secondary">
               <span>Launch Interactive Options Tour</span>
             </a>
           </div>
           <div class="hero-badges">
-            <span class="badge">🦀 100% Pure Rust • 4.5 MB Binary • 0 DLLs</span>
-            <span class="badge">⚡ 59 MIPS / 325 MHz 8085 Core</span>
+            <span class="badge">🦀 100% Pure Rust • 4.7 MB App • 0 DLLs</span>
+            <span class="badge">💎 2.6 MB DWM Acrylic Setup Wizard</span>
             <span class="badge">⌨️ 1-Click Toggleable Vim Mode (Alt+V)</span>
-            <span class="badge">🟢 Dark-Green Highlights &amp; ZT47 Theme</span>
-            <span class="badge">🖤 Pure #000000 Pitch-Black High Contrast</span>
+            <span class="badge">🎨 25 Themes &amp; High-Contrast Selection</span>
+            <span class="badge">↔️ 3-Way Smoothly Resizable Workbench</span>
           </div>
         </div>
         <div class="hero-logo-stage">
@@ -748,24 +805,24 @@
     <!-- Cross-Platform Downloads -->
     <section id="downloads">
       <div class="section-head">
-        <h2>Pure-Rust Graphical Installers for Every Platform</h2>
-        <p>Every platform ships with the 100% pure-Rust dark-emerald 4-step Setup Wizard, clean uninstaller, 17 native studio themes, sample 8085 programs, and offline HTML User Guide — zero GTK or .NET runtime bloat.</p>
+        <h2>Standalone Dark-Emerald Installers (v1.5.0)</h2>
+        <p>Every platform ships with the latest <strong>v1.5.0</strong> pure-Rust 3-way resizable workbench (1-click toggleable Vim Mode, crisp high-contrast text selection, all 25 built-in themes), 4-step dark-emerald Setup Wizard, clean uninstaller, sample 8085 programs, and offline HTML User Guide.</p>
       </div>
       <div class="dl-grid">
         <!-- Windows -->
         <div class="dl-card" id="card-windows">
           <div class="dl-top">
-            <span class="os-tag">Windows 10 / 11 • Pure Rust x64</span>
+            <span class="os-tag">Windows 10 / 11 • x64 • v1.5.0</span>
             <h3>Windows Setup (.exe)</h3>
-            <p>Self-contained 64-bit pure-Rust Setup Wizard &amp; Uninstaller installing the 4.5&nbsp;MB standalone <code>ZT47-Simulator.exe</code> — zero GTK or .NET DLLs.</p>
+            <p>2.6&nbsp;MB Windows 11 DWM Desktop Acrylic Setup Wizard &amp; <code>Uninstall-ZT47.exe</code> (LZX:21 solid archive) installing the 4.7&nbsp;MB pure-Rust <code>ZT47-Simulator.exe</code> — zero GTK DLLs.</p>
             <ul class="dl-list">
-              <li>Current User or All Users (UAC) scope</li>
-              <li>Start Menu, Desktop &amp; .asm file association</li>
-              <li>Theme-synced Windows 11 DWM titlebar</li>
+              <li>1-click Vim Mode (Alt+V), 3-way resizable splitters &amp; 25 themes</li>
+              <li>Current User or All Users (UAC) scope with live disk-space meter</li>
+              <li>Start Menu, Desktop, .asm association &amp; DWM titlebar sync</li>
             </ul>
           </div>
           <div>
-            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (8.5 MB)</a>
+            <a href="https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest/download/ZT47-8085-Sim-Installer.exe" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (2.6 MB)</a>
             <div class="code-mini">ZT47-8085-Sim-Installer.exe /SILENT</div>
           </div>
         </div>
@@ -773,17 +830,17 @@
         <!-- Linux -->
         <div class="dl-card" id="card-linux">
           <div class="dl-top">
-            <span class="os-tag">Linux • Pure Rust / .deb / .rpm</span>
+            <span class="os-tag">Linux • Pure Rust / .deb / .rpm • v1.5.0</span>
             <h3>Linux Setup (.run / .deb / .rpm)</h3>
             <p>Self-extracting pure-Rust dark-emerald Setup Wizard supporting rootless <code>~/.local</code> install or zero-GTK native <code>.deb</code> &amp; <code>.rpm</code> package generation.</p>
             <ul class="dl-list">
               <li>Ubuntu / Debian (.deb) &amp; Fedora / RHEL (.rpm) — zero GTK deps</li>
               <li>Multi-size hicolor dock icons &amp; .desktop launcher</li>
-              <li>X11 &amp; Wayland theme-synced dark/light top bar</li>
+              <li>Toggleable Vim Mode, all 25 themes &amp; offline HTML User Guide</li>
             </ul>
           </div>
           <div>
-            <a href="#downloads" data-asset="ZT47-8085-Sim-Linux-Installer.run" class="dl-btn asset-link">Download Linux .run Wizard</a>
+            <a href="https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest/download/ZT47-8085-Sim-Linux-Installer.run" data-asset="ZT47-8085-Sim-Linux-Installer.run" class="dl-btn asset-link">Download Linux .run (1.2 MB)</a>
             <div class="code-mini">chmod +x ZT47-8085-Sim-Linux-Installer.run &amp;&amp; ./ZT47-8085-Sim-Linux-Installer.run</div>
           </div>
         </div>
@@ -791,17 +848,17 @@
         <!-- macOS -->
         <div class="dl-card" id="card-macos">
           <div class="dl-top">
-            <span class="os-tag">macOS • Apple Silicon &amp; Intel</span>
+            <span class="os-tag">macOS • Apple Silicon &amp; Intel • v1.5.0</span>
             <h3>macOS Setup (.command / .pkg / .dmg)</h3>
             <p>Finder double-clickable pure-Rust Setup Wizard building signed <code>ZT47-8085-Sim.app</code>, native <code>.pkg</code> wizard &amp; <code>.dmg</code> image — zero Homebrew GTK.</p>
             <ul class="dl-list">
-              <li>Crisp Retina 512px .icns chip icon</li>
+              <li>Crisp Retina 512px .icns chip icon (arm64 &amp; x86_64)</li>
               <li>Cocoa NSWindow theme-synced RGB titlebar</li>
-              <li>Installs to /Applications or ~/Applications</li>
+              <li>Toggleable Vim Mode, all 25 themes &amp; /Applications install</li>
             </ul>
           </div>
           <div>
-            <a href="#downloads" data-asset="ZT47-8085-Sim-macOS-Installer.command" class="dl-btn asset-link">Download macOS Setup</a>
+            <a href="https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest/download/ZT47-8085-Sim-macOS-Installer.command" data-asset="ZT47-8085-Sim-macOS-Installer.command" class="dl-btn asset-link">Download macOS .command (1.2 MB)</a>
             <div class="code-mini">./ZT47-8085-Sim-macOS-Installer.command --build-pkg-dmg</div>
           </div>
         </div>
@@ -811,8 +868,8 @@
     <!-- Live Interactive 25-Theme Preview Studio -->
     <section id="theme-studio">
       <div class="section-head">
-        <h2>17 Built-In Studio Themes with Live OS Titlebar Sync</h2>
-        <p>Switch instantly between System, Light, Dark, ZT47 Emerald, Pitch-Black High Contrast, and 12 Studio Presets under View → Theme with live OS titlebar &amp; syntax synchronization.</p>
+        <h2>25 Built-In Studio Themes with Live OS Titlebar Sync</h2>
+        <p>Quick-switch between System, Light, Dark, ZT47 Emerald, Pitch-Black High Contrast, and the Top 10 Famous Themes under <strong>View → Theme</strong>, or browse all 25 themes in <strong>All Themes in Settings…</strong>.</p>
       </div>
       <div class="studio-wrap">
         <div class="theme-pills" id="theme-pills">
@@ -872,6 +929,43 @@
             </div>
           </div>
         </div>
+
+        <div class="preset-strip">
+          <span>+ 10 Studio Presets in Settings:</span>
+          <span>Midnight Blue</span><span>Amber Terminal</span><span>Solarized Light</span>
+          <span>Forest</span><span>Plum</span><span>Rosewood</span><span>Arctic</span>
+          <span>Coffee</span><span>Phosphor Green</span><span>Paper Sepia</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Workbench Showcase -->
+    <section id="showcase">
+      <div class="section-head">
+        <h2>Workbench Highlights (v1.5.0)</h2>
+        <p>3-way smoothly resizable panels, crisp high-contrast text selection across all 25 themes, 1-click toggleable Vim Mode, and a 2.6&nbsp;MB Windows 11 DWM Desktop Acrylic Setup Wizard.</p>
+      </div>
+      <div class="cards-2">
+        <div class="shot-card">
+          <h3>Signature ZT47 Emerald — 3-Way Resizable Studio &amp; Vim Normal</h3>
+          <p>Deep web-emerald crystal workbench matching the classic C layout 1:1 with smoothly draggable left, right, and diagnostics splitters plus live <code>VIM: NORMAL</code> block-cursor editing.</p>
+          <img src="showcase_zt47.png?v=150" alt="ZT47-8085-Sim v1.5.0 Signature Emerald Workbench" />
+        </div>
+        <div class="shot-card">
+          <h3>Light Mode — Neutral Surfaces &amp; High-Contrast Emerald Selection</h3>
+          <p>Clean daylight neutral surfaces paired with dark-green <code>#165b37</code> selection highlights, crisp <code>#ffffff</code> white selected tokens, and <code>#cde8d8</code> execution trace bars.</p>
+          <img src="showcase_light.png?v=150" alt="ZT47-8085-Sim v1.5.0 Light Mode Workbench" />
+        </div>
+        <div class="shot-card">
+          <h3>Pure #000000 Pitch-Black High Contrast Mode</h3>
+          <p>True <code>#000000</code> OLED pitch-black canvas, cards, and synced titlebar with razor-sharp <code>#39ff7a</code> neon-green code, <code>#00e65c</code> selection, and <code>#00b347</code> borders.</p>
+          <img src="showcase_contrast.png?v=150" alt="ZT47-8085-Sim v1.5.0 Pitch-Black High Contrast Mode" />
+        </div>
+        <div class="shot-card">
+          <h3>Dark-Emerald DWM Desktop Acrylic Setup Wizard (2.6 MB)</h3>
+          <p>Ultra-compact 2.6&nbsp;MB Windows 11 DWM Acrylic Setup Wizard with animated pill toggle cards, live visual disk-space meter, LZX:21 solid archive extraction, and graphical Uninstaller.</p>
+          <img src="showcase_installer.png?v=150" alt="ZT47-8085-Sim v1.5.0 DWM Desktop Acrylic Setup Wizard" />
+        </div>
       </div>
     </section>
 
@@ -904,8 +998,8 @@
         </div>
         <div class="feat-card">
           <div class="feat-icon">⌨️</div>
-          <h3>2-Click 8085 Opcode Keypad</h3>
-          <p>Insert valid Intel 8085 instructions and operand registers visually without memorizing every mnemonic while learning assembly.</p>
+          <h3>1-Click Vim Mode &amp; Opcode Keypad</h3>
+          <p>Toggle full modal Vim editing (<code>Alt+V</code> / toolbar pill / <code>:novim</code>) with <code>NORMAL</code> block cursor, <code>VISUAL</code>, <code>gcc</code> comments &amp; <code>:asm</code>/<code>:run</code> commands, or build instructions visually with the 2-click 8085 Keypad.</p>
         </div>
         <div class="feat-card">
           <div class="feat-icon">📘</div>
@@ -995,7 +1089,7 @@
       } else {
         document.getElementById("card-windows").classList.add("recommended");
         if (heroBtn) {
-          heroBtn.querySelector("span").textContent = "Download Pure-Rust for Windows x64 (8.5 MB .exe)";
+          heroBtn.querySelector("span").textContent = "Download for Windows x64 (2.6 MB .exe)";
           if (repoUrl !== "https://github.com") {
             heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-Installer.exe";
           }

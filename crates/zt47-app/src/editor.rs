@@ -632,7 +632,14 @@ pub fn show_assembly_editor(
     }
 
     let font_id = FontId::new(font_size, FontFamily::Monospace);
-    let row_height = ui.fonts(|f| f.row_height(&font_id));
+    let row_height = ui.fonts(|f| {
+        let g = f.layout_no_wrap("M\nM".to_owned(), font_id.clone(), Color32::WHITE);
+        if g.rows.len() >= 2 {
+            (g.rows[1].rect.min.y - g.rows[0].rect.min.y).max(1.0)
+        } else {
+            f.row_height(&font_id)
+        }
+    });
     let glyph_width = ui
         .fonts(|f| f.glyph_width(&font_id, 'M'))
         .max(font_size * 0.56);
@@ -665,7 +672,7 @@ pub fn show_assembly_editor(
             scroll.show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.horizontal_top(|ui| {
-                    // 1. Synchronized Left Gutter (Line numbers + Clickable Breakpoints + Active PC Arrow + Diagnostics)
+                    // 1. Allocate Synchronized Left Gutter (painted after TextEdit so every row locks 1:1 to `out.galley.rows`)
                     let content_h =
                         (total_lines as f32 * row_height + text_margin_y * 2.0 + 28.0)
                             .max(ui.available_height());
@@ -674,150 +681,24 @@ pub fn show_assembly_editor(
                         Sense::click(),
                     );
 
-                    if ui.is_rect_visible(gutter_rect) {
-                        let painter = ui.painter();
-                        painter.rect_filled(gutter_rect, 0.0, palette.gutter_bg);
-                        painter.line_segment(
-                            [
-                                Pos2::new(gutter_rect.right() - 1.0, gutter_rect.top()),
-                                Pos2::new(gutter_rect.right() - 1.0, gutter_rect.bottom()),
-                            ],
-                            Stroke::new(1.0_f32, palette.border),
-                        );
-
-                        let clip = painter.clip_rect();
-                        let first_vis = (((clip.top() - gutter_rect.top() - text_margin_y)
-                            / row_height)
-                            .floor()
-                            .max(0.0)) as usize;
-                        let last_vis = (((clip.bottom() - gutter_rect.top() - text_margin_y)
-                            / row_height)
-                            .ceil()
-                            .max(0.0) as usize)
-                            .min(total_lines);
-
-                        for ln in first_vis..last_vis {
-                            let y_top =
-                                gutter_rect.top() + text_margin_y + (ln as f32) * row_height;
-                            let row_rect = Rect::from_min_size(
-                                Pos2::new(gutter_rect.left(), y_top),
-                                Vec2::new(gutter_width - 2.0, row_height),
-                            );
-
-                            let is_pc = active_pc_line == Some(ln);
-                            let has_bp = breakpoints.contains(&ln);
-                            let diag = line_diags.get(&(ln + 1)).copied();
-
-                            if is_pc {
-                                painter.rect_filled(row_rect, 0.0, palette.trace_bg);
-                            }
-
-                            // Breakpoint dot (left slot)
-                            let dot_center =
-                                Pos2::new(gutter_rect.left() + 11.0, row_rect.center().y);
-                            if has_bp {
-                                painter.circle_filled(
-                                    dot_center,
-                                    (font_size * 0.30).clamp(3.5, 6.5),
-                                    Color32::from_rgb(0xef, 0x44, 0x44),
-                                );
-                                painter.circle_stroke(
-                                    dot_center,
-                                    (font_size * 0.30).clamp(3.5, 6.5),
-                                    Stroke::new(1.0_f32, Color32::WHITE),
-                                );
-                            }
-
-                            // Active PC execution indicator or Error/Warning marker (second slot)
-                            if is_pc {
-                                painter.text(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
-                                    egui::Align2::CENTER_CENTER,
-                                    "\u{25b6}",
-                                    FontId::new(font_size * 0.78, FontFamily::Proportional),
-                                    palette.accent,
-                                );
-                            } else if let Some(d) = diag {
-                                let (sym, col) = if d.level == DiagLevel::Error {
-                                    ("!", palette.error)
-                                } else {
-                                    ("!", palette.warning)
-                                };
-                                painter.circle_filled(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
-                                    (font_size * 0.28).clamp(3.5, 6.0),
-                                    col,
-                                );
-                                painter.text(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
-                                    egui::Align2::CENTER_CENTER,
-                                    sym,
-                                    FontId::new(font_size * 0.72, FontFamily::Monospace),
-                                    Color32::BLACK,
-                                );
-                            }
-
-                            // Right-aligned 1-based line number
-                            let ln_color = if is_pc {
-                                palette.trace_fg
-                            } else if ln == *cursor_line_out {
-                                palette.accent
-                            } else {
-                                palette.gutter_fg
-                            };
-                            painter.text(
-                                Pos2::new(gutter_rect.right() - 7.0, y_top),
-                                egui::Align2::RIGHT_TOP,
-                                format!("{}", ln + 1),
-                                font_id.clone(),
-                                ln_color,
-                            );
-                        }
-                    }
-
-                    // Click in gutter toggles breakpoint on that exact line
-                    if gutter_resp.clicked() {
-                        if let Some(pos) = gutter_resp.interact_pointer_pos() {
-                            let rel_y = (pos.y - gutter_rect.top() - text_margin_y).max(0.0);
-                            let clicked_line = ((rel_y / row_height).floor() as usize)
-                                .min(total_lines.saturating_sub(1));
-                            toggled_breakpoint_line = Some(clicked_line);
-                        }
-                    }
-
-                    // Hover tooltip in gutter when hovering a line with a diagnostic
-                    if let Some(hover_pos) = ui.ctx().pointer_hover_pos() {
-                        if gutter_rect.contains(hover_pos) {
-                            let rel_y = (hover_pos.y - gutter_rect.top() - text_margin_y).max(0.0);
-                            let hovered_line = ((rel_y / row_height).floor() as usize)
-                                .min(total_lines.saturating_sub(1));
-                            if let Some(d) = line_diags.get(&(hovered_line + 1)) {
-                                gutter_resp.on_hover_text(format!(
-                                    "Line {}: {}\n(Click gutter to toggle breakpoint)",
-                                    d.line, d.message
-                                ));
-                            } else {
-                                gutter_resp.on_hover_text(format!(
-                                    "Line {} — Click to toggle breakpoint",
-                                    hovered_line + 1
-                                ));
-                            }
-                        }
-                    }
-
                     // 2. Main Assembly Code Surface with high-contrast selected-token rendering & active PC trace bar
                     let editor_w = ui.available_width().max(520.0);
                     let pal_copy = *palette;
 
-                    // Pre-fetch current selection char range so layouter colors selected tokens with `palette.selection_fg`
-                    let pre_sel_chars: Option<(usize, usize)> =
+                    // Pre-fetch current selection char range ONLY when editor is interactive & focused
+                    // (egui::TextEdit only paints `selection.bg_fill` while focused & interactive!)
+                    let editor_has_focus = !read_only && ui.ctx().memory(|m| m.has_focus(editor_id));
+                    let pre_sel_chars: Option<(usize, usize)> = if editor_has_focus {
                         egui::text_edit::TextEditState::load(ui.ctx(), editor_id)
                             .and_then(|st| st.cursor.char_range())
                             .and_then(|cr| {
                                 let a = cr.primary.index.min(cr.secondary.index);
                                 let b = cr.primary.index.max(cr.secondary.index);
                                 (a < b).then_some((a, b))
-                            });
+                            })
+                    } else {
+                        None
+                    };
                     let pre_sel_bytes = pre_sel_chars.map(|(a, b)| {
                         (
                             char_index_to_byte_offset(source, a),
@@ -871,13 +752,160 @@ pub fn show_assembly_editor(
                         text_changed = true;
                     }
 
+                    // Paint Left Gutter locked 1:1 to `out.galley.rows` (zero cumulative row drift!)
+                    if ui.is_rect_visible(gutter_rect) {
+                        let painter = ui.painter();
+                        painter.rect_filled(gutter_rect, 0.0, palette.gutter_bg);
+                        painter.line_segment(
+                            [
+                                Pos2::new(gutter_rect.right() - 1.0, gutter_rect.top()),
+                                Pos2::new(gutter_rect.right() - 1.0, gutter_rect.bottom()),
+                            ],
+                            Stroke::new(1.0_f32, palette.border),
+                        );
+
+                        let clip = painter.clip_rect();
+                        for ln in 0..total_lines {
+                            let (y_top, rh) = if let Some(grow) = out.galley.rows.get(ln) {
+                                (
+                                    out.galley_pos.y + grow.rect.min.y,
+                                    grow.rect.height().max(row_height),
+                                )
+                            } else {
+                                (
+                                    out.galley_pos.y + (ln as f32) * row_height,
+                                    row_height,
+                                )
+                            };
+                            if y_top + rh < clip.top() {
+                                continue;
+                            }
+                            if y_top > clip.bottom() {
+                                break;
+                            }
+                            let row_rect = Rect::from_min_size(
+                                Pos2::new(gutter_rect.left(), y_top),
+                                Vec2::new(gutter_width - 2.0, rh),
+                            );
+
+                            let is_pc = active_pc_line == Some(ln);
+                            let has_bp = breakpoints.contains(&ln);
+                            let diag = line_diags.get(&(ln + 1)).copied();
+
+                            if is_pc {
+                                painter.rect_filled(row_rect, 0.0, palette.trace_bg);
+                            }
+
+                            let dot_center =
+                                Pos2::new(gutter_rect.left() + 11.0, row_rect.center().y);
+                            if has_bp {
+                                painter.circle_filled(
+                                    dot_center,
+                                    (font_size * 0.30).clamp(3.5, 6.5),
+                                    Color32::from_rgb(0xef, 0x44, 0x44),
+                                );
+                                painter.circle_stroke(
+                                    dot_center,
+                                    (font_size * 0.30).clamp(3.5, 6.5),
+                                    Stroke::new(1.0_f32, Color32::WHITE),
+                                );
+                            }
+
+                            if is_pc {
+                                painter.text(
+                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
+                                    egui::Align2::CENTER_CENTER,
+                                    "\u{25b6}",
+                                    FontId::new(font_size * 0.78, FontFamily::Proportional),
+                                    palette.accent,
+                                );
+                            } else if let Some(d) = diag {
+                                let (sym, col) = if d.level == DiagLevel::Error {
+                                    ("!", palette.error)
+                                } else {
+                                    ("!", palette.warning)
+                                };
+                                painter.circle_filled(
+                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
+                                    (font_size * 0.28).clamp(3.5, 6.0),
+                                    col,
+                                );
+                                painter.text(
+                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
+                                    egui::Align2::CENTER_CENTER,
+                                    sym,
+                                    FontId::new(font_size * 0.72, FontFamily::Monospace),
+                                    Color32::BLACK,
+                                );
+                            }
+
+                            let ln_color = if is_pc {
+                                palette.trace_fg
+                            } else if ln == *cursor_line_out {
+                                palette.accent
+                            } else {
+                                palette.gutter_fg
+                            };
+                            painter.text(
+                                Pos2::new(gutter_rect.right() - 7.0, y_top),
+                                egui::Align2::RIGHT_TOP,
+                                format!("{}", ln + 1),
+                                font_id.clone(),
+                                ln_color,
+                            );
+                        }
+                    }
+
+                    // Click in gutter toggles breakpoint on that exact line
+                    if gutter_resp.clicked() {
+                        if let Some(pos) = gutter_resp.interact_pointer_pos() {
+                            let rel_y = (pos.y - out.galley_pos.y).max(0.0);
+                            let clicked_line = out
+                                .galley
+                                .rows
+                                .iter()
+                                .position(|r| rel_y < r.rect.max.y)
+                                .unwrap_or_else(|| total_lines.saturating_sub(1));
+                            toggled_breakpoint_line = Some(clicked_line);
+                        }
+                    }
+
+                    // Hover tooltip in gutter when hovering a line with a diagnostic
+                    if let Some(hover_pos) = ui.ctx().pointer_hover_pos() {
+                        if gutter_rect.contains(hover_pos) {
+                            let rel_y = (hover_pos.y - out.galley_pos.y).max(0.0);
+                            let hovered_line = out
+                                .galley
+                                .rows
+                                .iter()
+                                .position(|r| rel_y < r.rect.max.y)
+                                .unwrap_or_else(|| total_lines.saturating_sub(1));
+                            if let Some(d) = line_diags.get(&(hovered_line + 1)) {
+                                gutter_resp.on_hover_text(format!(
+                                    "Line {}: {}\n(Click gutter to toggle breakpoint)",
+                                    d.line, d.message
+                                ));
+                            } else {
+                                gutter_resp.on_hover_text(format!(
+                                    "Line {} — Click to toggle breakpoint",
+                                    hovered_line + 1
+                                ));
+                            }
+                        }
+                    }
+
                     // Zero-lag live selection sync: if the user dragged/changed selection on THIS frame,
                     // repaint the selected line spans immediately with `palette.selection_bg` + `palette.selection_fg`!
-                    let post_sel_chars: Option<(usize, usize)> = out.cursor_range.and_then(|cr| {
-                        let a = cr.primary.ccursor.index.min(cr.secondary.ccursor.index);
-                        let b = cr.primary.ccursor.index.max(cr.secondary.ccursor.index);
-                        (a < b).then_some((a, b))
-                    });
+                    let post_has_focus = !read_only && out.response.has_focus();
+                    let post_sel_chars: Option<(usize, usize)> = if post_has_focus {
+                        out.cursor_range.and_then(|cr| {
+                            let a = cr.primary.ccursor.index.min(cr.secondary.ccursor.index);
+                            let b = cr.primary.ccursor.index.max(cr.secondary.ccursor.index);
+                            (a < b).then_some((a, b))
+                        })
+                    } else {
+                        None
+                    };
                     if post_sel_chars != pre_sel_chars {
                         ui.ctx().request_repaint();
                         if let Some((sel_c0, sel_c1)) = post_sel_chars {

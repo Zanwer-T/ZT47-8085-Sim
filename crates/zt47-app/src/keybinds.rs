@@ -218,7 +218,9 @@ pub struct AppPreferences {
     pub right_inspector_width: f32,
     #[serde(default = "default_diag_height")]
     pub diagnostics_height: f32,
+    #[serde(default)]
     pub recent_files: Vec<String>,
+    #[serde(default)]
     pub custom_keybinds: HashMap<Action, KeyChord>,
 }
 
@@ -257,7 +259,7 @@ impl AppPreferences {
     pub fn load() -> Self {
         let path = Self::config_file_path();
         if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(mut prefs) = serde_json::from_str::<Self>(&text) {
+            if let Ok(mut prefs) = serde_json::from_str::<Self>(text.trim_start_matches('\u{feff}')) {
                 prefs.font_size = prefs.font_size.clamp(9.0, 38.0);
                 return prefs;
             }
