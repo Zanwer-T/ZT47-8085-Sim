@@ -1,5 +1,5 @@
 use crate::themes::ThemePalette;
-use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Stroke, Ui};
+use eframe::egui::{self, CornerRadius, FontFamily, FontId, Pos2, RichText, Stroke, Ui, Vec2};
 use zt47_asm::{
     disassemble_window, parse_hex_address, parse_hex_byte, AssembledProgram, SymbolKind,
 };
@@ -11,35 +11,35 @@ use zt47_core::{
 pub enum InspectorTab {
     #[default]
     Memory,
+    Trace,
     IoPorts,
+    Disassembly,
     Variables,
     Stack,
     Keypad,
-    Trace,
-    Disassembly,
 }
 
 impl InspectorTab {
-    pub const ALL: [InspectorTab; 7] = [
-        InspectorTab::Memory,
-        InspectorTab::IoPorts,
-        InspectorTab::Variables,
-        InspectorTab::Stack,
-        InspectorTab::Keypad,
-        InspectorTab::Trace,
-        InspectorTab::Disassembly,
-    ];
-
     pub const fn title(self) -> &'static str {
         match self {
             InspectorTab::Memory => "Memory",
-            InspectorTab::IoPorts => "I/O Ports",
-            InspectorTab::Variables => "Data / Vars",
+            InspectorTab::Trace => "Trace",
+            InspectorTab::IoPorts => "I/O",
+            InspectorTab::Disassembly => "Disassembly",
+            InspectorTab::Variables => "Data",
             InspectorTab::Stack => "Stack",
             InspectorTab::Keypad => "Keypad",
-            InspectorTab::Trace => "Trace",
-            InspectorTab::Disassembly => "Disassembly",
         }
+    }
+
+    pub const fn is_more_tab(self) -> bool {
+        matches!(
+            self,
+            InspectorTab::Disassembly
+                | InspectorTab::Variables
+                | InspectorTab::Stack
+                | InspectorTab::Keypad
+        )
     }
 }
 
@@ -63,7 +63,7 @@ impl Default for MemoryViewState {
     fn default() -> Self {
         Self {
             selected_addr: 0x0000,
-            goto_input: "0000h".to_string(),
+            goto_input: String::new(),
             goto_error: None,
             scroll_to_row: None,
             active_edit: None,
@@ -97,7 +97,7 @@ impl Default for IoViewState {
     fn default() -> Self {
         Self {
             selected_port: 0x00,
-            goto_input: "00h".to_string(),
+            goto_input: String::new(),
             goto_error: None,
             scroll_to_row: None,
             active_edit: None,
@@ -107,7 +107,7 @@ impl Default for IoViewState {
     }
 }
 
-/// Lazy-initialized state for the 80-opcode 2-Click Visual Keypad tab.
+/// Lazy-initialized state for the 80-opcode Visual Keypad tab.
 pub struct KeypadState {
     pub filter: String,
     pub selected_idx: usize,
@@ -130,51 +130,50 @@ impl Default for KeypadState {
     }
 }
 
+/// State for the C-version `> Utilities` expander (`Decimal - Hex Conversion`, `I/O Ports`, `Memory`).
 pub struct QuickPokeState {
-    pub mem_addr_hex: String,
-    pub mem_val_hex: String,
-    pub io_port_hex: String,
-    pub io_val_hex: String,
+    pub dec_input: String,
+    pub hex_input: String,
+    pub io_spin_port: u8,
+    pub io_val_input: String,
+    pub mem_spin_addr: u16,
+    pub mem_val_input: String,
 }
 
 impl Default for QuickPokeState {
     fn default() -> Self {
         Self {
-            mem_addr_hex: "0050h".to_string(),
-            mem_val_hex: "00h".to_string(),
-            io_port_hex: "00h".to_string(),
-            io_val_hex: "00h".to_string(),
+            dec_input: "0".to_string(),
+            hex_input: "0".to_string(),
+            io_spin_port: 0,
+            io_val_input: "0".to_string(),
+            mem_spin_addr: 0,
+            mem_val_input: "0".to_string(),
         }
     }
 }
 
+#[derive(Default)]
 pub struct PanelActions {
     pub open_bulk_memory_modal: Option<u16>,
     pub open_watchpoints_modal: bool,
     pub jump_to_memory_addr: Option<u16>,
+    pub jump_to_io_port: Option<u8>,
     pub insert_keypad_line: Option<String>,
 }
 
-impl Default for PanelActions {
-    fn default() -> Self {
-        Self {
-            open_bulk_memory_modal: None,
-            open_watchpoints_modal: false,
-            jump_to_memory_addr: None,
-            insert_keypad_line: None,
-        }
-    }
-}
-
-fn reg_box(
+/// Vertical two-line CPU box (`PC / 0000h`, `SP / FFFFh`, `A / 00`, `PSW / 0000h`) matching `make_cpu_box(..., FALSE)`.
+#[allow(clippy::too_many_arguments)]
+fn cpu_box_vertical(
     ui: &mut Ui,
     palette: &ThemePalette,
-    name: &str,
-    hex_val: &str,
-    sub_val: Option<&str>,
+    title: &str,
+    val_text: &str,
+    value_accent: bool,
     changed: bool,
     pulse: bool,
     width: f32,
+    tooltip: &str,
 ) {
     let bg = if pulse {
         palette.selection_bg
@@ -187,6 +186,8 @@ fn reg_box(
         palette.selection_fg
     } else if changed {
         palette.changed_fg
+    } else if value_accent {
+        palette.accent
     } else {
         palette.fg
     };
@@ -196,166 +197,239 @@ fn reg_box(
         palette.border
     };
 
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(Stroke::new(if pulse || changed { 1.4_f32 } else { 1.0_f32 }, border))
-        .corner_radius(egui::CornerRadius::same(5))
-        .inner_margin(egui::Margin::symmetric(7, 5))
-        .show(ui, |ui| {
-            ui.set_width((width - 16.0).max(40.0));
-            ui.horizontal(|ui| {
-                let title = if changed {
-                    format!("{}*", name)
-                } else {
-                    name.to_string()
-                };
-                ui.label(
-                    RichText::new(title)
-                        .strong()
-                        .size(11.5)
-                        .color(if pulse { fg } else { palette.accent }),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(sub) = sub_val {
-                        ui.label(RichText::new(sub).size(10.5).color(palette.muted_fg));
-                    }
-                    ui.label(
-                        RichText::new(hex_val)
-                            .monospace()
-                            .strong()
-                            .size(13.0)
-                            .color(fg),
-                    );
-                });
-            });
-        });
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width.max(48.0), 46.0), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        p.rect_filled(rect, CornerRadius::same(6), bg);
+        p.rect_stroke(
+            rect,
+            CornerRadius::same(6),
+            Stroke::new(if pulse || changed { 1.3_f32 } else { 1.0_f32 }, border),
+            egui::StrokeKind::Inside,
+        );
+        p.text(
+            Pos2::new(rect.left() + 8.0, rect.top() + 6.0),
+            egui::Align2::LEFT_TOP,
+            title,
+            FontId::new(11.0, FontFamily::Proportional),
+            if pulse { fg } else { palette.accent },
+        );
+        p.text(
+            Pos2::new(rect.left() + 8.0, rect.bottom() - 6.0),
+            egui::Align2::LEFT_BOTTOM,
+            val_text,
+            FontId::new(14.0, FontFamily::Monospace),
+            fg,
+        );
+    }
+    resp.on_hover_text(tooltip);
 }
 
-/// Render the always-visible CPU Register, Pair, Instruction, Flag, and Quick Peek/Poke cards.
+/// Horizontal single-row CPU box (`B  00`, `C  00`, `INT  00`) matching `make_cpu_box(..., TRUE)`.
+fn cpu_box_horizontal(
+    ui: &mut Ui,
+    palette: &ThemePalette,
+    title: &str,
+    val_text: &str,
+    changed: bool,
+    width: f32,
+    tooltip: &str,
+) {
+    let bg = if changed {
+        palette.changed_bg
+    } else {
+        palette.card_bg
+    };
+    let fg = if changed {
+        palette.changed_fg
+    } else {
+        palette.fg
+    };
+    let border = if changed {
+        palette.accent
+    } else {
+        palette.border
+    };
+
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width.max(36.0), 27.0), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        p.rect_filled(rect, CornerRadius::same(5), bg);
+        p.rect_stroke(
+            rect,
+            CornerRadius::same(5),
+            Stroke::new(if changed { 1.3_f32 } else { 1.0_f32 }, border),
+            egui::StrokeKind::Inside,
+        );
+        p.text(
+            Pos2::new(rect.left() + 7.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            title,
+            FontId::new(11.0, FontFamily::Proportional),
+            if changed { fg } else { palette.accent },
+        );
+        p.text(
+            Pos2::new(rect.right() - 7.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            val_text,
+            FontId::new(13.0, FontFamily::Monospace),
+            fg,
+        );
+    }
+    resp.on_hover_text(tooltip);
+}
+
+/// Render the exact C-version Left Sidebar (`Registers`, `Ready`, `PC | SP`, instruction banner,
+/// `A | PSW`, `BC / DE / HL` pair cards, `INT`, `Flags` 3x2 grid, and `> Utilities` expander).
+#[allow(clippy::too_many_arguments)]
 pub fn show_cpu_inspector(
     ui: &mut Ui,
     cpu: &mut Cpu8085,
+    has_assembled_program: bool,
+    status_word: &str,
     palette: &ThemePalette,
     pc_pulse_active: bool,
     is_running: bool,
+    is_paused: bool,
     quick_poke: &mut QuickPokeState,
     actions: &mut PanelActions,
 ) {
     let last = cpu.last_trace().copied();
-    let avail_w = ui.available_width();
-    let half_w = ((avail_w - 8.0) * 0.5).max(86.0);
 
     egui::ScrollArea::vertical()
         .id_salt("zt47_cpu_inspector_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+            let full_w = ui.available_width().max(140.0);
+            let gap = 5.0_f32;
+            let half_w = ((full_w - gap) * 0.5).max(64.0);
+            ui.spacing_mut().item_spacing = Vec2::new(gap, 5.0);
 
-            // 1. Program Flow Card: PC beside SP + Live Next / Last Instruction readout
-            let pc_changed = last.is_some_and(|t| t.before_reg.pc != t.after_reg.pc);
-            let sp_changed = last.is_some_and(|t| t.before_reg.sp != t.after_reg.sp);
+            // Heading: `Registers` (left) ... `Ready` / `Paused` / `Running` (right)
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                reg_box(
-                    ui,
-                    palette,
-                    "PC",
-                    &format!("{:04X}h", cpu.reg.pc),
-                    None,
-                    pc_changed,
-                    pc_pulse_active,
-                    half_w,
+                ui.label(
+                    RichText::new("Registers")
+                        .strong()
+                        .size(12.5)
+                        .color(palette.accent),
                 );
-                reg_box(
-                    ui,
-                    palette,
-                    "SP",
-                    &format!("{:04X}h", cpu.reg.sp),
-                    None,
-                    sp_changed,
-                    false,
-                    half_w,
-                );
-            });
-
-            // Live Next / Last Instruction Banner (decodes directly from RAM[PC] so live memory edits reflect immediately!)
-            let pc = cpu.reg.pc;
-            let (next_mnem, _) = format_disassembly(
-                cpu.ram[pc as usize],
-                cpu.ram[pc.wrapping_add(1) as usize],
-                cpu.ram[pc.wrapping_add(2) as usize],
-            );
-            egui::Frame::NONE
-                .fill(palette.card_bg)
-                .stroke(Stroke::new(1.0_f32, palette.border))
-                .corner_radius(egui::CornerRadius::same(5))
-                .inner_margin(egui::Margin::symmetric(8, 5))
-                .show(ui, |ui| {
-                    ui.set_width((avail_w - 18.0).max(120.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new(format!("Next  {}", next_mnem))
-                            .monospace()
+                        RichText::new(status_word)
                             .strong()
                             .size(12.5)
                             .color(palette.accent),
                     );
-                    let last_line = if let Some(t) = &last {
-                        format!("Last  {} @ {:04X}h", t.format_mnemonic(), t.address)
-                    } else {
-                        "Last  (none executed)".to_string()
-                    };
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(last_line)
-                                .monospace()
-                                .size(11.0)
-                                .color(palette.muted_fg),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!("{} T", cpu.cycles))
-                                    .monospace()
-                                    .size(10.5)
-                                    .color(palette.muted_fg),
-                            );
-                        });
-                    });
                 });
+            });
 
-            // 2. Accumulator A beside PSW
+            // 1. PC beside SP (2-line vertical cards)
+            let pc_changed = last.is_some_and(|t| t.before_reg.pc != t.after_reg.pc);
+            let sp_changed = last.is_some_and(|t| t.before_reg.sp != t.after_reg.sp);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                cpu_box_vertical(
+                    ui,
+                    palette,
+                    "PC",
+                    &format!("{:04X}h", cpu.reg.pc),
+                    true,
+                    pc_changed,
+                    pc_pulse_active,
+                    half_w,
+                    "Program counter (16-bit)",
+                );
+                cpu_box_vertical(
+                    ui,
+                    palette,
+                    "SP",
+                    &format!("{:04X}h", cpu.reg.sp),
+                    true,
+                    sp_changed,
+                    false,
+                    half_w,
+                    "Stack pointer (16-bit)",
+                );
+            });
+
+            // 2. Live Instruction Banner with 3px left accent stripe (`.zt47-instr-box`)
+            let banner_text = if is_paused || (has_assembled_program && last.is_none()) {
+                let pc = cpu.reg.pc;
+                let (mnem, _) = format_disassembly(
+                    cpu.ram[pc as usize],
+                    cpu.ram[pc.wrapping_add(1) as usize],
+                    cpu.ram[pc.wrapping_add(2) as usize],
+                );
+                format!("Next  {}", mnem)
+            } else if let Some(t) = &last {
+                format!("Last  {:04X}h  {}", t.address, t.format_mnemonic())
+            } else {
+                "Awaiting assembly".to_string()
+            };
+
+            let (ib_rect, ib_resp) =
+                ui.allocate_exact_size(Vec2::new(full_w, 29.0), egui::Sense::hover());
+            if ui.is_rect_visible(ib_rect) {
+                let p = ui.painter();
+                p.rect_filled(ib_rect, CornerRadius::same(6), palette.card_bg);
+                p.rect_stroke(
+                    ib_rect,
+                    CornerRadius::same(6),
+                    Stroke::new(1.0_f32, palette.border),
+                    egui::StrokeKind::Inside,
+                );
+                let stripe = egui::Rect::from_min_size(
+                    Pos2::new(ib_rect.left() + 1.0, ib_rect.top() + 3.0),
+                    Vec2::new(3.0, ib_rect.height() - 6.0),
+                );
+                p.rect_filled(stripe, CornerRadius::same(2), palette.accent);
+                p.text(
+                    Pos2::new(ib_rect.left() + 10.0, ib_rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    &banner_text,
+                    FontId::new(12.5, FontFamily::Monospace),
+                    palette.fg,
+                );
+            }
+            ib_resp.on_hover_text(format!("{}  ({} T-states)", banner_text, cpu.cycles));
+
+            // 3. A beside PSW (2-line vertical cards, exact `00` and `0000h` format)
             let a_changed = last.is_some_and(|t| t.before_reg.a != t.after_reg.a);
             let psw_val = cpu.reg.psw(&cpu.flags);
             let psw_changed = last.is_some_and(|t| {
                 t.before_reg.psw(&t.before_flags) != t.after_reg.psw(&t.after_flags)
             });
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                reg_box(
+                ui.spacing_mut().item_spacing.x = gap;
+                cpu_box_vertical(
                     ui,
                     palette,
                     "A",
-                    &format!("{:02X}h", cpu.reg.a),
-                    Some(&format!("{}", cpu.reg.a)),
+                    &format!("{:02X}", cpu.reg.a),
+                    false,
                     a_changed,
                     false,
                     half_w,
+                    &format!("Accumulator (8-bit) — Dec: {}, Bin: {:08b}", cpu.reg.a, cpu.reg.a),
                 );
-                reg_box(
+                cpu_box_vertical(
                     ui,
                     palette,
                     "PSW",
                     &format!("{:04X}h", psw_val),
-                    None,
+                    false,
                     psw_changed,
                     false,
                     half_w,
+                    "Program status word (Accumulator and Flags)",
                 );
             });
 
-            // 3. Stacked 16-Bit Register Pair Cards: BC, DE, HL
-            for (pair_name, pair_val, hi_name, hi_v, hi_chg, lo_name, lo_v, lo_chg) in [
+            // 4. General-purpose 16-bit Register Pair Cards: BC, DE, HL
+            for (pair_name, pair_tip, pair_val, hi_name, hi_v, hi_chg, lo_name, lo_v, lo_chg) in [
                 (
                     "BC",
+                    "BC register pair (16-bit)",
                     cpu.reg.bc(),
                     "B",
                     cpu.reg.b,
@@ -366,6 +440,7 @@ pub fn show_cpu_inspector(
                 ),
                 (
                     "DE",
+                    "DE register pair (16-bit)",
                     cpu.reg.de(),
                     "D",
                     cpu.reg.d,
@@ -376,6 +451,7 @@ pub fn show_cpu_inspector(
                 ),
                 (
                     "HL",
+                    "HL register pair (16-bit memory pointer M)",
                     cpu.reg.hl(),
                     "H",
                     cpu.reg.h,
@@ -387,7 +463,7 @@ pub fn show_cpu_inspector(
             ] {
                 let pair_chg = hi_chg || lo_chg;
                 egui::Frame::NONE
-                    .fill(palette.panel_bg)
+                    .fill(palette.pair_card_bg)
                     .stroke(Stroke::new(
                         1.0_f32,
                         if pair_chg {
@@ -396,140 +472,126 @@ pub fn show_cpu_inspector(
                             palette.border
                         },
                     ))
-                    .corner_radius(egui::CornerRadius::same(6))
+                    .corner_radius(CornerRadius::same(7))
                     .inner_margin(egui::Margin::symmetric(6, 5))
                     .show(ui, |ui| {
+                        let inner_w = (full_w - 14.0).max(110.0);
+                        ui.set_width(inner_w);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(if pair_chg {
-                                    format!("Pair {}*", pair_name)
-                                } else {
-                                    format!("Pair {}", pair_name)
-                                })
-                                .strong()
-                                .size(11.0)
-                                .color(palette.muted_fg),
+                                RichText::new(pair_name)
+                                    .strong()
+                                    .size(11.0)
+                                    .color(palette.accent),
                             );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     ui.label(
-                                        RichText::new(format!("{:04X}h ({})", pair_val, pair_val))
+                                        RichText::new(format!("{:04X}h", pair_val))
                                             .monospace()
                                             .strong()
-                                            .size(12.0)
-                                            .color(palette.accent),
+                                            .size(11.5)
+                                            .color(if pair_chg {
+                                                palette.accent
+                                            } else {
+                                                palette.fg
+                                            }),
                                     );
                                 },
                             );
                         });
-                        let inner_half = ((ui.available_width() - 6.0) * 0.5).max(76.0);
+                        let cell_w = ((inner_w - gap) * 0.5).max(46.0);
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            reg_box(
+                            ui.spacing_mut().item_spacing.x = gap;
+                            cpu_box_horizontal(
                                 ui,
                                 palette,
                                 hi_name,
-                                &format!("{:02X}h", hi_v),
-                                Some(&format!("{}", hi_v)),
+                                &format!("{:02X}", hi_v),
                                 hi_chg,
-                                false,
-                                inner_half,
+                                cell_w,
+                                &format!("{} — Dec: {}", pair_tip, hi_v),
                             );
-                            reg_box(
+                            cpu_box_horizontal(
                                 ui,
                                 palette,
                                 lo_name,
-                                &format!("{:02X}h", lo_v),
-                                Some(&format!("{}", lo_v)),
+                                &format!("{:02X}", lo_v),
                                 lo_chg,
-                                false,
-                                inner_half,
+                                cell_w,
+                                &format!("{} — Dec: {}", pair_tip, lo_v),
                             );
                         });
                     });
             }
 
-            // 4. INT Register Row + M=[HL] indirect preview
+            // 5. Full-Width INT Register Box (`INT    00`)
             let int_chg = last.is_some_and(|t| t.before_reg.int_reg != t.after_reg.int_reg);
-            let m_byte = cpu.peek_mem(cpu.reg.hl());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                reg_box(
-                    ui,
-                    palette,
-                    "INT",
-                    &format!("{:02X}h", cpu.reg.int_reg),
-                    None,
-                    int_chg,
-                    false,
-                    half_w,
-                );
-                reg_box(
-                    ui,
-                    palette,
-                    "[HL]",
-                    &format!("{:02X}h", m_byte),
-                    Some(&format!("{}", m_byte)),
-                    cpu.is_recently_written(cpu.reg.hl()),
-                    false,
-                    half_w,
-                );
-            });
+            cpu_box_horizontal(
+                ui,
+                palette,
+                "INT",
+                &format!("{:02X}", cpu.reg.int_reg),
+                int_chg,
+                full_w,
+                "Interrupt mask / latch register",
+            );
 
-            // 5. 3x2 Flags Grid (S, Z, AC, P, CY, IE) — clickable when paused/idle!
+            // 6. Flags Section (`Flags` + 3x2 grid: S, Z, AC / P, CY, IE)
             ui.add_space(2.0);
             ui.label(
-                RichText::new("Flags (click to toggle when paused)")
+                RichText::new("Flags")
                     .strong()
-                    .size(11.5)
-                    .color(palette.muted_fg),
+                    .size(12.5)
+                    .color(palette.accent),
             );
-            let flag_w = ((avail_w - 12.0) / 3.0).max(56.0);
+
+            let flag_w = ((full_w - gap * 2.0) / 3.0).max(40.0);
             let flag_states = [
                 (
                     "S",
                     cpu.flags.s,
                     last.is_some_and(|t| t.before_flags.s != t.after_flags.s),
-                    "Sign Flag (bit 7)",
+                    "Sign flag (bit 7) — Click to toggle when idle/paused",
                 ),
                 (
                     "Z",
                     cpu.flags.z,
                     last.is_some_and(|t| t.before_flags.z != t.after_flags.z),
-                    "Zero Flag (bit 6)",
+                    "Zero flag (bit 6) — Click to toggle when idle/paused",
                 ),
                 (
                     "AC",
                     cpu.flags.ac,
                     last.is_some_and(|t| t.before_flags.ac != t.after_flags.ac),
-                    "Auxiliary Carry Flag (bit 4)",
+                    "Auxiliary carry flag (bit 4) — Click to toggle when idle/paused",
                 ),
                 (
                     "P",
                     cpu.flags.p,
                     last.is_some_and(|t| t.before_flags.p != t.after_flags.p),
-                    "Even Parity Flag (bit 2)",
+                    "Parity flag (bit 2) — Click to toggle when idle/paused",
                 ),
                 (
                     "CY",
                     cpu.flags.cy,
                     last.is_some_and(|t| t.before_flags.cy != t.after_flags.cy),
-                    "Carry / Borrow Flag (bit 0)",
+                    "Carry flag (bit 0) — Click to toggle when idle/paused",
                 ),
                 (
                     "IE",
                     cpu.ie,
                     last.is_some_and(|t| t.before_ie != t.after_ie),
-                    "Interrupt Enable Flip-Flop",
+                    "Interrupt enable flip-flop — Click to toggle when idle/paused",
                 ),
             ];
 
             for row_slice in flag_states.chunks_exact(3) {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.spacing_mut().item_spacing.x = gap;
                     for &(fname, fval, fchg, tip) in row_slice {
-                        let fill = if fchg {
+                        let bg = if fchg {
                             palette.changed_bg
                         } else if fval {
                             palette.mem_used_bg
@@ -541,31 +603,44 @@ pub fn show_cpu_inspector(
                         } else {
                             palette.border
                         };
-                        let label_txt = format!(
-                            "{}{}  {}",
-                            fname,
-                            if fchg { "*" } else { "" },
-                            u8::from(fval)
-                        );
-                        let btn = egui::Button::new(
-                            RichText::new(label_txt)
-                                .monospace()
-                                .strong()
-                                .size(12.0)
-                                .color(if fchg {
-                                    palette.changed_fg
-                                } else if fval {
-                                    palette.accent
-                                } else {
-                                    palette.fg
-                                }),
-                        )
-                        .fill(fill)
-                        .stroke(Stroke::new(if fchg { 1.4_f32 } else { 1.0_f32 }, border))
-                        .min_size(egui::Vec2::new(flag_w, 26.0));
+                        let fg = if fchg {
+                            palette.changed_fg
+                        } else {
+                            palette.fg
+                        };
 
-                        let resp = ui.add_enabled(!is_running, btn).on_hover_text(tip);
-                        if resp.clicked() {
+                        let sense = if is_running {
+                            egui::Sense::hover()
+                        } else {
+                            egui::Sense::click()
+                        };
+                        let (frect, fresp) =
+                            ui.allocate_exact_size(Vec2::new(flag_w, 27.0), sense);
+                        if ui.is_rect_visible(frect) {
+                            let p = ui.painter();
+                            p.rect_filled(frect, CornerRadius::same(6), bg);
+                            p.rect_stroke(
+                                frect,
+                                CornerRadius::same(6),
+                                Stroke::new(if fchg { 1.3_f32 } else { 1.0_f32 }, border),
+                                egui::StrokeKind::Inside,
+                            );
+                            p.text(
+                                Pos2::new(frect.left() + 7.0, frect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                fname,
+                                FontId::new(11.0, FontFamily::Proportional),
+                                if fchg { fg } else { palette.accent },
+                            );
+                            p.text(
+                                Pos2::new(frect.right() - 7.0, frect.center().y),
+                                egui::Align2::RIGHT_CENTER,
+                                format!("{}", u8::from(fval)),
+                                FontId::new(12.5, FontFamily::Monospace),
+                                fg,
+                            );
+                        }
+                        if fresp.on_hover_text(tip).clicked() && !is_running {
                             match fname {
                                 "S" => cpu.flags.s = !cpu.flags.s,
                                 "Z" => cpu.flags.z = !cpu.flags.z,
@@ -580,91 +655,156 @@ pub fn show_cpu_inspector(
                 });
             }
 
-            // 6. Quick Memory & I/O Peek / Poke Controls
+            // 7. Collapsible `> Utilities` Expander (exact match to `src/interface.c` lines 514–679)
             ui.add_space(4.0);
-            egui::Frame::NONE
-                .fill(palette.card_bg)
-                .stroke(Stroke::new(1.0_f32, palette.border))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(7, 6))
+            egui::CollapsingHeader::new(RichText::new("Utilities").size(12.5).color(palette.fg))
+                .default_open(false)
                 .show(ui, |ui| {
-                    ui.label(
-                        RichText::new("Quick Memory & I/O Poke")
-                            .strong()
-                            .size(11.0)
-                            .color(palette.muted_fg),
-                    );
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Mem").size(11.0));
-                        let addr_resp = ui.add(
-                            egui::TextEdit::singleline(&mut quick_poke.mem_addr_hex)
-                                .desired_width(54.0)
-                                .font(FontId::new(11.5, FontFamily::Monospace)),
-                        );
-                        let parsed_addr = parse_hex_address(&quick_poke.mem_addr_hex).ok();
-                        if addr_resp.changed() {
-                            if let Some(a) = parsed_addr {
-                                quick_poke.mem_val_hex = format!("{:02X}h", cpu.peek_mem(a));
-                            }
-                        }
-                        ui.add(
-                            egui::TextEdit::singleline(&mut quick_poke.mem_val_hex)
-                                .desired_width(40.0)
-                                .font(FontId::new(11.5, FontFamily::Monospace)),
-                        );
-                        if ui
-                            .add_enabled(!is_running && parsed_addr.is_some(), egui::Button::new("Set"))
-                            .clicked()
-                        {
-                            if let (Some(a), Ok(v)) =
-                                (parsed_addr, parse_hex_byte(&quick_poke.mem_val_hex))
-                            {
-                                cpu.poke_mem(a, v);
-                                actions.jump_to_memory_addr = Some(a);
-                            }
-                        }
-                        if ui
-                            .add_enabled(parsed_addr.is_some(), egui::Button::new("View"))
-                            .clicked()
-                        {
-                            actions.jump_to_memory_addr = parsed_addr;
-                        }
-                    });
+                    // A. Decimal - Hex Conversion
+                    egui::Frame::NONE
+                        .fill(palette.pair_card_bg)
+                        .stroke(Stroke::new(1.0_f32, palette.border))
+                        .corner_radius(CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(6, 6))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("Decimal - Hex Conversion").strong().size(11.5));
+                            let col_u = ((ui.available_width() - 6.0) * 0.5).max(52.0);
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.set_width(col_u);
+                                    ui.label(RichText::new("Decimal").size(11.0));
+                                    let d_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut quick_poke.dec_input)
+                                            .desired_width(col_u)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if ui.button("To Hex").clicked()
+                                        || (d_resp.lost_focus()
+                                            && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                    {
+                                        if let Ok(v) = quick_poke.dec_input.trim().parse::<u32>() {
+                                            quick_poke.hex_input = format!("{:X}", v);
+                                        }
+                                    }
+                                });
+                                ui.vertical(|ui| {
+                                    ui.set_width(col_u);
+                                    ui.label(RichText::new("Hex").size(11.0));
+                                    let h_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut quick_poke.hex_input)
+                                            .desired_width(col_u)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if ui.button("To Dec").clicked()
+                                        || (h_resp.lost_focus()
+                                            && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                    {
+                                        let cleaned = quick_poke
+                                            .hex_input
+                                            .trim()
+                                            .trim_start_matches("0x")
+                                            .trim_start_matches("0X")
+                                            .trim_end_matches(['h', 'H']);
+                                        if let Ok(v) = u32::from_str_radix(cleaned, 16) {
+                                            quick_poke.dec_input = v.to_string();
+                                        }
+                                    }
+                                });
+                            });
+                        });
 
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Port").size(11.0));
-                        let port_resp = ui.add(
-                            egui::TextEdit::singleline(&mut quick_poke.io_port_hex)
-                                .desired_width(54.0)
-                                .font(FontId::new(11.5, FontFamily::Monospace)),
-                        );
-                        let parsed_port = parse_hex_byte(&quick_poke.io_port_hex).ok();
-                        if port_resp.changed() {
-                            if let Some(p) = parsed_port {
-                                quick_poke.io_val_hex = format!("{:02X}h", cpu.io[p as usize]);
-                            }
-                        }
-                        ui.add(
-                            egui::TextEdit::singleline(&mut quick_poke.io_val_hex)
-                                .desired_width(40.0)
-                                .font(FontId::new(11.5, FontFamily::Monospace)),
-                        );
-                        if ui
-                            .add_enabled(!is_running && parsed_port.is_some(), egui::Button::new("Set"))
-                            .clicked()
-                        {
-                            if let (Some(p), Ok(v)) =
-                                (parsed_port, parse_hex_byte(&quick_poke.io_val_hex))
+                    // B. I/O Ports Spin + Update Port Value
+                    egui::Frame::NONE
+                        .fill(palette.pair_card_bg)
+                        .stroke(Stroke::new(1.0_f32, palette.border))
+                        .corner_radius(CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(6, 6))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("I/O Ports").strong().size(11.5));
+                            ui.horizontal(|ui| {
+                                let spin = ui.add(
+                                    egui::DragValue::new(&mut quick_poke.io_spin_port)
+                                        .range(0..=255)
+                                        .speed(1.0),
+                                );
+                                if spin.changed() {
+                                    quick_poke.io_val_input =
+                                        format!("{:02X}", cpu.io[quick_poke.io_spin_port as usize]);
+                                }
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut quick_poke.io_val_input)
+                                        .desired_width(ui.available_width())
+                                        .font(FontId::new(12.0, FontFamily::Monospace)),
+                                );
+                            });
+                            if ui
+                                .add_enabled(
+                                    !is_running,
+                                    egui::Button::new("Update Port Value")
+                                        .min_size(Vec2::new(ui.available_width(), 24.0)),
+                                )
+                                .clicked()
                             {
-                                cpu.io[p as usize] = v;
+                                let parsed = quick_poke
+                                    .io_val_input
+                                    .trim()
+                                    .parse::<u8>()
+                                    .or_else(|_| parse_hex_byte(&quick_poke.io_val_input));
+                                if let Ok(v) = parsed {
+                                    cpu.io[quick_poke.io_spin_port as usize] = v;
+                                    actions.jump_to_io_port = Some(quick_poke.io_spin_port);
+                                }
                             }
-                        }
-                    });
+                        });
+
+                    // C. Memory Spin + Update Memory
+                    egui::Frame::NONE
+                        .fill(palette.pair_card_bg)
+                        .stroke(Stroke::new(1.0_f32, palette.border))
+                        .corner_radius(CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(6, 6))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("Memory").strong().size(11.5));
+                            ui.horizontal(|ui| {
+                                let spin = ui.add(
+                                    egui::DragValue::new(&mut quick_poke.mem_spin_addr)
+                                        .range(0..=65535)
+                                        .speed(1.0),
+                                );
+                                if spin.changed() {
+                                    quick_poke.mem_val_input =
+                                        format!("{:02X}", cpu.peek_mem(quick_poke.mem_spin_addr));
+                                }
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut quick_poke.mem_val_input)
+                                        .desired_width(ui.available_width())
+                                        .font(FontId::new(12.0, FontFamily::Monospace)),
+                                );
+                            });
+                            if ui
+                                .add_enabled(
+                                    !is_running,
+                                    egui::Button::new("Update Memory")
+                                        .min_size(Vec2::new(ui.available_width(), 24.0)),
+                                )
+                                .clicked()
+                            {
+                                let parsed = quick_poke
+                                    .mem_val_input
+                                    .trim()
+                                    .parse::<u8>()
+                                    .or_else(|_| parse_hex_byte(&quick_poke.mem_val_input));
+                                if let Ok(v) = parsed {
+                                    cpu.poke_mem(quick_poke.mem_spin_addr, v);
+                                    actions.jump_to_memory_addr = Some(quick_poke.mem_spin_addr);
+                                }
+                            }
+                        });
                 });
         });
 }
 
-/// Render the 7-tab Right Inspector Panel (`Memory`, `I/O Ports`, `Data / Vars`, `Stack`, `Keypad`, `Trace`, `Disassembly`).
+/// Render the exact C-version Right Inspector Panel (`[ Memory ] [ Trace ] [ I/O ] [ More ]` + Bordered Tables).
 #[allow(clippy::too_many_arguments)]
 pub fn show_inspector_tabs(
     ui: &mut Ui,
@@ -679,43 +819,192 @@ pub fn show_inspector_tabs(
     selected_trace_seq: &mut Option<u64>,
     actions: &mut PanelActions,
 ) {
-    // Tab Bar
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for tab in InspectorTab::ALL {
-            let selected = *active_tab == tab;
-            let text = RichText::new(tab.title()).size(12.0).strong();
-            if ui.selectable_label(selected, text).clicked() {
-                *active_tab = tab;
+    // Top `.zt47-nav` Bar: 3 equal expanding buttons (`Memory`, `Trace`, `I/O`) + `More` dropdown button!
+    egui::Frame::NONE
+        .fill(palette.panel_bg)
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            let total_w = ui.available_width().max(220.0);
+            let more_w = if active_tab.is_more_tab() { 116.0 } else { 62.0 };
+            let gap = 5.0_f32;
+            let main_btn_w = ((total_w - more_w - gap * 3.0) / 3.0).max(50.0);
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for (tab, tip) in [
+                    (
+                        InspectorTab::Memory,
+                        "Full 0000h–FFFFh memory grid and hex editor",
+                    ),
+                    (
+                        InspectorTab::Trace,
+                        "Recent executed instructions and bus writes",
+                    ),
+                    (InspectorTab::IoPorts, "I/O ports 00h–FFh"),
+                ] {
+                    let active = *active_tab == tab;
+                    let btn = egui::Button::new(
+                        RichText::new(tab.title())
+                            .size(12.5)
+                            .strong()
+                            .color(if active {
+                                palette.selection_fg
+                            } else {
+                                palette.fg
+                            }),
+                    )
+                    .fill(if active {
+                        palette.selection_bg
+                    } else {
+                        palette.panel_bg
+                    })
+                    .stroke(Stroke::new(
+                        1.0_f32,
+                        if active {
+                            palette.accent
+                        } else {
+                            palette.border
+                        },
+                    ))
+                    .min_size(Vec2::new(main_btn_w, 28.0));
+
+                    if ui.add(btn).on_hover_text(tip).clicked() {
+                        *active_tab = tab;
+                    }
+                }
+
+                // `More` Popup Menu Button (`Disassembly`, `Data`, `Stack`, `Keypad`)
+                let more_active = active_tab.is_more_tab();
+                let more_label = if more_active {
+                    format!("{} \u{25be}", active_tab.title())
+                } else {
+                    "More".to_string()
+                };
+                let more_id = ui.make_persistent_id("zt47_inspector_more_popup");
+                let more_btn = egui::Button::new(
+                    RichText::new(more_label)
+                        .size(12.5)
+                        .strong()
+                        .color(if more_active {
+                            palette.selection_fg
+                        } else {
+                            palette.fg
+                        }),
+                )
+                .fill(if more_active {
+                    palette.selection_bg
+                } else {
+                    palette.panel_bg
+                })
+                .stroke(Stroke::new(
+                    1.0_f32,
+                    if more_active {
+                        palette.accent
+                    } else {
+                        palette.border
+                    },
+                ))
+                .min_size(Vec2::new(more_w, 28.0));
+
+                let more_resp = ui
+                    .add(more_btn)
+                    .on_hover_text("Disassembly, Data, Stack, and Keypad");
+                if more_resp.clicked() {
+                    ui.memory_mut(|m| m.toggle_popup(more_id));
+                }
+                egui::popup_below_widget(
+                    ui,
+                    more_id,
+                    &more_resp,
+                    egui::PopupCloseBehavior::CloseOnClick,
+                    |ui| {
+                        ui.set_min_width(140.0);
+                        for sub in [
+                            InspectorTab::Disassembly,
+                            InspectorTab::Variables,
+                            InspectorTab::Stack,
+                            InspectorTab::Keypad,
+                        ] {
+                            let is_cur = *active_tab == sub;
+                            if ui.selectable_label(is_cur, sub.title()).clicked() {
+                                *active_tab = sub;
+                            }
+                        }
+                    },
+                );
+            });
+        });
+
+    // 1px bottom separator line under `.zt47-nav`
+    let sep_y = ui.cursor().top();
+    let sep_rect = ui.available_rect_before_wrap();
+    ui.painter().line_segment(
+        [
+            Pos2::new(sep_rect.left(), sep_y),
+            Pos2::new(sep_rect.right(), sep_y),
+        ],
+        Stroke::new(1.0_f32, palette.border),
+    );
+
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(8, 8))
+        .show(ui, |ui| match *active_tab {
+            InspectorTab::Memory => {
+                show_virtual_memory_tab(ui, cpu, palette, is_running, mem_state, actions);
+            }
+            InspectorTab::IoPorts => {
+                show_virtual_io_tab(ui, cpu, palette, is_running, io_state);
+            }
+            InspectorTab::Variables => {
+                show_variables_tab(ui, cpu, program, palette, actions);
+            }
+            InspectorTab::Stack => {
+                show_stack_tab(ui, cpu, program, palette, actions);
+            }
+            InspectorTab::Keypad => {
+                let kp = keypad_state.get_or_insert_with(KeypadState::default);
+                show_keypad_tab(ui, kp, program, palette, is_running, actions);
+            }
+            InspectorTab::Trace => {
+                show_trace_tab(ui, cpu, palette, selected_trace_seq, actions);
+            }
+            InspectorTab::Disassembly => {
+                show_disassembly_tab(ui, cpu, program, palette, actions);
+            }
+        });
+}
+
+fn draw_table_header(ui: &mut Ui, palette: &ThemePalette, cols: &[(&str, f32)]) {
+    let total_w: f32 = cols.iter().map(|(_, w)| *w).sum();
+    let h = 25.0_f32;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(total_w, h), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        p.rect_filled(rect, 0.0, palette.panel_bg);
+        let mut x = rect.left();
+        for (i, &(title, w)) in cols.iter().enumerate() {
+            p.text(
+                Pos2::new(x + 7.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                title,
+                FontId::new(12.0, FontFamily::Proportional),
+                palette.fg,
+            );
+            x += w;
+            if i + 1 < cols.len() {
+                p.line_segment(
+                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                    Stroke::new(1.0_f32, palette.border),
+                );
             }
         }
-    });
-    ui.separator();
-
-    match *active_tab {
-        InspectorTab::Memory => {
-            show_virtual_memory_tab(ui, cpu, palette, is_running, mem_state, actions);
-        }
-        InspectorTab::IoPorts => {
-            show_virtual_io_tab(ui, cpu, palette, is_running, io_state);
-        }
-        InspectorTab::Variables => {
-            show_variables_tab(ui, cpu, program, palette, actions);
-        }
-        InspectorTab::Stack => {
-            show_stack_tab(ui, cpu, program, palette, actions);
-        }
-        InspectorTab::Keypad => {
-            // Lazy initialization on first open of the Keypad tab!
-            let kp = keypad_state.get_or_insert_with(KeypadState::default);
-            show_keypad_tab(ui, kp, program, palette, is_running, actions);
-        }
-        InspectorTab::Trace => {
-            show_trace_tab(ui, cpu, palette, selected_trace_seq, actions);
-        }
-        InspectorTab::Disassembly => {
-            show_disassembly_tab(ui, cpu, program, palette, actions);
-        }
+        p.line_segment(
+            [
+                Pos2::new(rect.left(), rect.bottom()),
+                Pos2::new(rect.right(), rect.bottom()),
+            ],
+            Stroke::new(1.0_f32, palette.border),
+        );
     }
 }
 
@@ -727,61 +1016,52 @@ fn show_virtual_memory_tab(
     state: &mut MemoryViewState,
     actions: &mut PanelActions,
 ) {
-    // Top Go-To + Watchpoint + Bulk Write bar
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Addr:").size(12.0));
-        let edit_resp = ui.add(
+    // Exact C-version Memory tools bar: `Address  [ 0000h            ]  [ Go ]  [ Write Data... ]`
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(RichText::new("Address").size(12.5));
+        let input_w = (ui.available_width() - 148.0).max(54.0);
+        let edit_resp = ui.add_sized(
+            [input_w, 26.0],
             egui::TextEdit::singleline(&mut state.goto_input)
-                .desired_width(68.0)
                 .hint_text("0000h")
                 .font(FontId::new(12.5, FontFamily::Monospace)),
         );
         if edit_resp.changed() {
             state.goto_error = None;
         }
-        let trigger_go = ui.button("Go").clicked()
+        let trigger_go = ui
+            .add_sized([40.0, 26.0], egui::Button::new("Go"))
+            .clicked()
             || (edit_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
         if trigger_go {
-            match parse_hex_address(&state.goto_input) {
+            let q = if state.goto_input.trim().is_empty() {
+                "0000h"
+            } else {
+                state.goto_input.trim()
+            };
+            match parse_hex_address(q) {
                 Ok(addr) => state.focus_address(addr),
                 Err(err) => state.goto_error = Some(err),
             }
         }
-        if let Some(err) = &state.goto_error {
-            ui.label(RichText::new("!").strong().color(palette.error))
-                .on_hover_text(err);
-        }
-
-        let wp_state = cpu.watchpoint_state(state.selected_addr);
-        let wp_label = match wp_state {
-            WatchpointState::Enabled => "Unwatch",
-            WatchpointState::Disabled => "Enable Watch",
-            WatchpointState::None => "Watch Byte",
-        };
         if ui
-            .button(wp_label)
-            .on_hover_text("Pause CPU whenever an instruction writes to the selected address")
-            .clicked()
-        {
-            let next = match wp_state {
-                WatchpointState::Enabled => WatchpointState::None,
-                WatchpointState::Disabled | WatchpointState::None => WatchpointState::Enabled,
-            };
-            cpu.set_watchpoint_state(state.selected_addr, next);
-        }
-
-        if ui.button("Watchpoints...").clicked() {
-            actions.open_watchpoints_modal = true;
-        }
-
-        if ui
-            .add_enabled(!is_running, egui::Button::new("Write Data..."))
-            .on_hover_text("Bulk write Hex, Decimal, or UTF-8 Text bytes to memory")
+            .add_enabled(
+                !is_running,
+                egui::Button::new("Write Data...").min_size(Vec2::new(92.0, 26.0)),
+            )
+            .on_hover_text("Write one or more bytes starting at the selected address.")
             .clicked()
         {
             actions.open_bulk_memory_modal = Some(state.selected_addr);
         }
     });
+
+    if let Some(err) = &state.goto_error {
+        ui.label(RichText::new(err).size(11.5).color(palette.error));
+    }
+
+    ui.add_space(5.0);
 
     // Keyboard boundary navigation (Up / Down / PageUp / PageDown / Home / End) when not inline-editing
     if state.active_edit.is_none() && ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
@@ -808,235 +1088,260 @@ fn show_virtual_memory_tab(
         }
     }
 
-    // Selected Address Summary Bar
-    let sel = state.selected_addr;
-    let sel_byte = cpu.peek_mem(sel);
-    let ascii_preview = if (0x20..=0x7E).contains(&sel_byte) {
-        format!("  '{}'", sel_byte as char)
-    } else {
-        String::new()
-    };
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!(
-                "Selected {:04X}h   {:02X}h ({}){}",
-                sel, sel_byte, sel_byte, ascii_preview
-            ))
-            .monospace()
-            .strong()
-            .size(12.0)
-            .color(palette.accent),
-        );
-        if cpu.has_watchpoint(sel) {
-            ui.label(RichText::new("[WATCH]").monospace().size(11.0).color(palette.warning));
-        }
-        if cpu.is_recently_written(sel) {
-            ui.label(RichText::new("[RECENT WRITE]").monospace().size(11.0).color(palette.accent));
-        }
-    });
-
-    // 4-Column Header: Address (Hex) | Address | Data (Hex) | Data
-    let col_w = ((ui.available_width() - 24.0) / 4.0).max(66.0);
+    // Bordered `.zt47-table-frame` 4-column O(1) Virtualized Table
     egui::Frame::NONE
-        .fill(palette.gutter_bg)
-        .inner_margin(egui::Margin::symmetric(6, 3))
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for title in ["Address (Hex)", "Address", "Data (Hex)", "Data"] {
-                    ui.add_sized(
-                        [col_w, 18.0],
-                        egui::Label::new(
-                            RichText::new(title).strong().size(11.5).color(palette.muted_fg),
-                        ),
-                    );
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let inner_w = ui.available_width().max(220.0);
+            let c0_w = (inner_w * 0.28).floor();
+            let c1_w = (inner_w * 0.22).floor();
+            let c2_w = (inner_w * 0.26).floor();
+            let c3_w = (inner_w - c0_w - c1_w - c2_w).max(40.0);
+
+            draw_table_header(
+                ui,
+                palette,
+                &[
+                    ("Address (Hex)", c0_w),
+                    ("Address", c1_w),
+                    ("Data (Hex)", c2_w),
+                    ("Data", c3_w),
+                ],
+            );
+
+            let row_h = 21.0_f32;
+            let mut scroll = egui::ScrollArea::vertical()
+                .id_salt("zt47_virtual_ram_64k")
+                .auto_shrink([false, false]);
+
+            if let Some(target_row) = state.scroll_to_row.take() {
+                let offset_y = ((target_row as f32) * row_h - row_h * 4.0).max(0.0);
+                scroll = scroll.vertical_scroll_offset(offset_y);
+            }
+
+            scroll.show_rows(ui, row_h, 65_536, |ui, row_range| {
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                let row_w = ui.available_width().max(200.0);
+                let rc0 = (row_w * 0.28).floor();
+                let rc1 = (row_w * 0.22).floor();
+                let rc2 = (row_w * 0.26).floor();
+                let rc3 = (row_w - rc0 - rc1 - rc2).max(36.0);
+
+                for row_idx in row_range {
+                    let addr = row_idx as u16;
+                    let val = cpu.ram[row_idx];
+                    let is_selected = addr == state.selected_addr;
+                    let is_recent = cpu.is_recently_written(addr);
+                    let is_watched = cpu.has_watchpoint(addr);
+
+                    let row_bg = if is_selected {
+                        palette.selection_bg
+                    } else if is_recent {
+                        palette.trace_bg
+                    } else if val != 0 {
+                        palette.mem_used_bg
+                    } else {
+                        palette.editor_bg
+                    };
+
+                    let row_fg = if is_selected {
+                        palette.selection_fg
+                    } else if is_recent {
+                        palette.trace_fg
+                    } else if val != 0 {
+                        palette.mem_used_fg
+                    } else {
+                        palette.fg
+                    };
+
+                    let editing_hex = state.active_edit == Some((addr, CellEditColumn::Hex)) && !is_running;
+                    let editing_dec = state.active_edit == Some((addr, CellEditColumn::Dec)) && !is_running;
+
+                    if editing_hex || editing_dec {
+                        egui::Frame::NONE.fill(row_bg).show(ui, |ui| {
+                            ui.set_height(row_h);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.add_sized(
+                                    [rc0, row_h],
+                                    egui::Label::new(
+                                        RichText::new(format!("  {:04X}", addr))
+                                            .monospace()
+                                            .size(12.0)
+                                            .color(row_fg),
+                                    ),
+                                );
+                                ui.add_sized(
+                                    [rc1, row_h],
+                                    egui::Label::new(
+                                        RichText::new(format!("  {}", addr))
+                                            .monospace()
+                                            .size(12.0)
+                                            .color(row_fg),
+                                    ),
+                                );
+                                if editing_hex {
+                                    let te = ui.add_sized(
+                                        [rc2 - 4.0, row_h - 1.0],
+                                        egui::TextEdit::singleline(&mut state.edit_buffer)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if state.request_edit_focus {
+                                        te.request_focus();
+                                        state.request_edit_focus = false;
+                                    }
+                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        state.active_edit = None;
+                                    } else if te.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
+                                            cpu.poke_mem(addr, b);
+                                        }
+                                        state.active_edit = None;
+                                    }
+                                    ui.add_sized(
+                                        [rc3, row_h],
+                                        egui::Label::new(
+                                            RichText::new(format!("  {}", val))
+                                                .monospace()
+                                                .size(12.0)
+                                                .color(row_fg),
+                                        ),
+                                    );
+                                } else {
+                                    ui.add_sized(
+                                        [rc2, row_h],
+                                        egui::Label::new(
+                                            RichText::new(format!("  {:02X}", val))
+                                                .monospace()
+                                                .size(12.0)
+                                                .color(row_fg),
+                                        ),
+                                    );
+                                    let te = ui.add_sized(
+                                        [rc3 - 4.0, row_h - 1.0],
+                                        egui::TextEdit::singleline(&mut state.edit_buffer)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if state.request_edit_focus {
+                                        te.request_focus();
+                                        state.request_edit_focus = false;
+                                    }
+                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        state.active_edit = None;
+                                    } else if te.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
+                                            if d <= 255 {
+                                                cpu.poke_mem(addr, d as u8);
+                                            }
+                                        }
+                                        state.active_edit = None;
+                                    }
+                                }
+                            });
+                        });
+                    } else {
+                        let (r_rect, r_resp) =
+                            ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::click());
+                        if ui.is_rect_visible(r_rect) {
+                            let p = ui.painter();
+                            p.rect_filled(r_rect, 0.0, row_bg);
+                            let addr_str = if is_watched {
+                                format!("\u{25c9} {:04X}", addr)
+                            } else {
+                                format!("{:04X}", addr)
+                            };
+                            p.text(
+                                Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                addr_str,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                if is_watched && !is_selected {
+                                    palette.warning
+                                } else {
+                                    row_fg
+                                },
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", addr),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + rc1 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:02X}", val),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(
+                                    r_rect.left() + rc0 + rc1 + rc2 + 7.0,
+                                    r_rect.center().y,
+                                ),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", val),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                        }
+
+                        if r_resp.clicked() {
+                            state.selected_addr = addr;
+                            state.active_edit = None;
+                            if !is_running {
+                                if let Some(pos) = r_resp.interact_pointer_pos() {
+                                    let rel_x = pos.x - r_rect.left();
+                                    if rel_x >= rc0 + rc1 && rel_x < rc0 + rc1 + rc2 {
+                                        state.active_edit = Some((addr, CellEditColumn::Hex));
+                                        state.edit_buffer = format!("{:02X}", val);
+                                        state.request_edit_focus = true;
+                                    } else if rel_x >= rc0 + rc1 + rc2 {
+                                        state.active_edit = Some((addr, CellEditColumn::Dec));
+                                        state.edit_buffer = format!("{}", val);
+                                        state.request_edit_focus = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        r_resp.context_menu(|ui| {
+                            let wp = cpu.watchpoint_state(addr);
+                            let lbl = if wp == WatchpointState::Enabled {
+                                format!("Remove Watchpoint at {:04X}h", addr)
+                            } else {
+                                format!("Watch Writes at {:04X}h", addr)
+                            };
+                            if ui.button(lbl).clicked() {
+                                let next = if wp == WatchpointState::Enabled {
+                                    WatchpointState::None
+                                } else {
+                                    WatchpointState::Enabled
+                                };
+                                cpu.set_watchpoint_state(addr, next);
+                                ui.close_menu();
+                            }
+                            if ui
+                                .button(format!("Write Data Starting at {:04X}h...", addr))
+                                .clicked()
+                            {
+                                state.selected_addr = addr;
+                                actions.open_bulk_memory_modal = Some(addr);
+                                ui.close_menu();
+                            }
+                        });
+                    }
                 }
             });
         });
-
-    // O(1) Virtualized 65,536-row ScrollArea (only draws ~25 visible rows per frame!)
-    let row_h = 21.0f32;
-    let mut scroll = egui::ScrollArea::vertical()
-        .id_salt("zt47_virtual_ram_64k")
-        .auto_shrink([false, false]);
-
-    if let Some(target_row) = state.scroll_to_row.take() {
-        let offset_y = ((target_row as f32) * (row_h + ui.spacing().item_spacing.y) - row_h * 4.0)
-            .max(0.0);
-        scroll = scroll.vertical_scroll_offset(offset_y);
-    }
-
-    scroll.show_rows(ui, row_h, 65_536, |ui, row_range| {
-        for row_idx in row_range {
-            let addr = row_idx as u16;
-            let val = cpu.ram[row_idx];
-            let is_selected = addr == state.selected_addr;
-            let is_pc = addr == cpu.reg.pc;
-            let is_recent = cpu.is_recently_written(addr);
-            let is_watched = cpu.has_watchpoint(addr);
-
-            let row_bg = if is_selected {
-                palette.selection_bg
-            } else if is_recent || is_pc {
-                palette.trace_bg
-            } else if val != 0 {
-                palette.mem_used_bg
-            } else if row_idx % 2 == 1 {
-                palette.card_bg
-            } else {
-                palette.editor_bg
-            };
-
-            let row_fg = if is_selected {
-                palette.selection_fg
-            } else if is_recent || is_pc {
-                palette.trace_fg
-            } else if val != 0 {
-                palette.mem_used_fg
-            } else {
-                palette.fg
-            };
-
-            egui::Frame::NONE
-                .fill(row_bg)
-                .inner_margin(egui::Margin::symmetric(6, 1))
-                .show(ui, |ui| {
-                    ui.set_height(row_h - 2.0);
-                    ui.horizontal(|ui| {
-                        // Col 0: Address (Hex)
-                        let addr_prefix = if is_watched { "\u{25c9} " } else { "" };
-                        let c0 = ui.add_sized(
-                            [col_w, row_h - 2.0],
-                            egui::Button::new(
-                                RichText::new(format!("{}{:04X}h", addr_prefix, addr))
-                                    .monospace()
-                                    .size(12.0)
-                                    .color(if is_watched && !is_selected {
-                                        palette.warning
-                                    } else {
-                                        row_fg
-                                    }),
-                            )
-                            .frame(false),
-                        );
-                        if c0.clicked() {
-                            state.selected_addr = addr;
-                            state.goto_input = format!("{:04X}h", addr);
-                            state.active_edit = None;
-                        }
-
-                        // Col 1: Address (Decimal)
-                        let c1 = ui.add_sized(
-                            [col_w, row_h - 2.0],
-                            egui::Button::new(
-                                RichText::new(format!("{}", addr))
-                                    .monospace()
-                                    .size(12.0)
-                                    .color(row_fg),
-                            )
-                            .frame(false),
-                        );
-                        if c1.clicked() {
-                            state.selected_addr = addr;
-                            state.goto_input = format!("{:04X}h", addr);
-                            state.active_edit = None;
-                        }
-
-                        // Col 2: Data (Hex) — click to inline edit!
-                        if state.active_edit == Some((addr, CellEditColumn::Hex)) && !is_running {
-                            let te = ui.add_sized(
-                                [col_w - 6.0, row_h - 2.0],
-                                egui::TextEdit::singleline(&mut state.edit_buffer)
-                                    .font(FontId::new(12.0, FontFamily::Monospace)),
-                            );
-                            if state.request_edit_focus {
-                                te.request_focus();
-                                state.request_edit_focus = false;
-                            }
-                            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                state.active_edit = None;
-                            } else if te.lost_focus()
-                                || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                            {
-                                if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
-                                    cpu.poke_mem(addr, b);
-                                }
-                                state.active_edit = None;
-                            }
-                        } else {
-                            let c2 = ui
-                                .add_sized(
-                                    [col_w, row_h - 2.0],
-                                    egui::Button::new(
-                                        RichText::new(format!("{:02X}h", val))
-                                            .monospace()
-                                            .strong()
-                                            .size(12.0)
-                                            .color(row_fg),
-                                    )
-                                    .frame(false),
-                                )
-                                .on_hover_text("Click to edit hex byte");
-                            if c2.clicked() {
-                                state.selected_addr = addr;
-                                state.goto_input = format!("{:04X}h", addr);
-                                if !is_running {
-                                    state.active_edit = Some((addr, CellEditColumn::Hex));
-                                    state.edit_buffer = format!("{:02X}", val);
-                                    state.request_edit_focus = true;
-                                }
-                            }
-                        }
-
-                        // Col 3: Data (Decimal) — click to inline edit!
-                        if state.active_edit == Some((addr, CellEditColumn::Dec)) && !is_running {
-                            let te = ui.add_sized(
-                                [col_w - 6.0, row_h - 2.0],
-                                egui::TextEdit::singleline(&mut state.edit_buffer)
-                                    .font(FontId::new(12.0, FontFamily::Monospace)),
-                            );
-                            if state.request_edit_focus {
-                                te.request_focus();
-                                state.request_edit_focus = false;
-                            }
-                            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                state.active_edit = None;
-                            } else if te.lost_focus()
-                                || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                            {
-                                if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
-                                    if d <= 255 {
-                                        cpu.poke_mem(addr, d as u8);
-                                    }
-                                }
-                                state.active_edit = None;
-                            }
-                        } else {
-                            let c3 = ui
-                                .add_sized(
-                                    [col_w, row_h - 2.0],
-                                    egui::Button::new(
-                                        RichText::new(format!("{}", val))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(row_fg),
-                                    )
-                                    .frame(false),
-                                )
-                                .on_hover_text("Click to edit decimal byte (0..255)");
-                            if c3.clicked() {
-                                state.selected_addr = addr;
-                                state.goto_input = format!("{:04X}h", addr);
-                                if !is_running {
-                                    state.active_edit = Some((addr, CellEditColumn::Dec));
-                                    state.edit_buffer = format!("{}", val);
-                                    state.request_edit_focus = true;
-                                }
-                            }
-                        }
-                    });
-                });
-        }
-    });
 }
 
 fn show_virtual_io_tab(
@@ -1046,20 +1351,31 @@ fn show_virtual_io_tab(
     is_running: bool,
     state: &mut IoViewState,
 ) {
+    // Exact C-version I/O tools bar: `Port  [ 00h               ]  [ Go ]`
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Go to Port (00h–FFh):").size(12.0));
-        let edit_resp = ui.add(
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(RichText::new("Port").size(12.5));
+        let input_w = (ui.available_width() - 52.0).max(54.0);
+        let edit_resp = ui.add_sized(
+            [input_w, 26.0],
             egui::TextEdit::singleline(&mut state.goto_input)
-                .desired_width(58.0)
+                .hint_text("00h")
                 .font(FontId::new(12.5, FontFamily::Monospace)),
         );
         if edit_resp.changed() {
             state.goto_error = None;
         }
-        if ui.button("Go").clicked()
+        if ui
+            .add_sized([40.0, 26.0], egui::Button::new("Go"))
+            .clicked()
             || (edit_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
         {
-            match parse_hex_byte(&state.goto_input) {
+            let q = if state.goto_input.trim().is_empty() {
+                "00h"
+            } else {
+                state.goto_input.trim()
+            };
+            match parse_hex_byte(q) {
                 Ok(port) => {
                     state.selected_port = port;
                     state.goto_input = format!("{:02X}h", port);
@@ -1069,200 +1385,225 @@ fn show_virtual_io_tab(
                 Err(e) => state.goto_error = Some(e),
             }
         }
-        if let Some(err) = &state.goto_error {
-            ui.label(RichText::new("!").strong().color(palette.error))
-                .on_hover_text(err);
-        }
-        let p = state.selected_port;
-        let v = cpu.io[p as usize];
-        ui.label(
-            RichText::new(format!("Selected Port {:02X}h   {:02X}h ({})", p, v, v))
-                .monospace()
-                .strong()
-                .size(12.0)
-                .color(palette.accent),
-        );
     });
 
-    let col_w = ((ui.available_width() - 24.0) / 4.0).max(66.0);
+    if let Some(err) = &state.goto_error {
+        ui.label(RichText::new(err).size(11.5).color(palette.error));
+    }
+
+    ui.add_space(5.0);
+
     egui::Frame::NONE
-        .fill(palette.gutter_bg)
-        .inner_margin(egui::Margin::symmetric(6, 3))
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for title in ["Port (Hex)", "Port", "Data (Hex)", "Data"] {
-                    ui.add_sized(
-                        [col_w, 18.0],
-                        egui::Label::new(
-                            RichText::new(title).strong().size(11.5).color(palette.muted_fg),
-                        ),
-                    );
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let inner_w = ui.available_width().max(220.0);
+            let c0_w = (inner_w * 0.28).floor();
+            let c1_w = (inner_w * 0.22).floor();
+            let c2_w = (inner_w * 0.26).floor();
+            let c3_w = (inner_w - c0_w - c1_w - c2_w).max(40.0);
+
+            draw_table_header(
+                ui,
+                palette,
+                &[
+                    ("Address (Hex)", c0_w),
+                    ("Address", c1_w),
+                    ("Data (Hex)", c2_w),
+                    ("Data", c3_w),
+                ],
+            );
+
+            let row_h = 21.0_f32;
+            let mut scroll = egui::ScrollArea::vertical()
+                .id_salt("zt47_virtual_io_256")
+                .auto_shrink([false, false]);
+
+            if let Some(target_row) = state.scroll_to_row.take() {
+                let offset_y = ((target_row as f32) * row_h - row_h * 4.0).max(0.0);
+                scroll = scroll.vertical_scroll_offset(offset_y);
+            }
+
+            scroll.show_rows(ui, row_h, 256, |ui, row_range| {
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                let row_w = ui.available_width().max(200.0);
+                let rc0 = (row_w * 0.28).floor();
+                let rc1 = (row_w * 0.22).floor();
+                let rc2 = (row_w * 0.26).floor();
+                let rc3 = (row_w - rc0 - rc1 - rc2).max(36.0);
+
+                for row_idx in row_range {
+                    let port = row_idx as u8;
+                    let val = cpu.io[row_idx];
+                    let is_selected = port == state.selected_port;
+                    let row_bg = if is_selected {
+                        palette.selection_bg
+                    } else if val != 0 {
+                        palette.mem_used_bg
+                    } else {
+                        palette.editor_bg
+                    };
+                    let row_fg = if is_selected {
+                        palette.selection_fg
+                    } else if val != 0 {
+                        palette.mem_used_fg
+                    } else {
+                        palette.fg
+                    };
+
+                    let editing_hex =
+                        state.active_edit == Some((port, CellEditColumn::Hex)) && !is_running;
+                    let editing_dec =
+                        state.active_edit == Some((port, CellEditColumn::Dec)) && !is_running;
+
+                    if editing_hex || editing_dec {
+                        egui::Frame::NONE.fill(row_bg).show(ui, |ui| {
+                            ui.set_height(row_h);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.add_sized(
+                                    [rc0, row_h],
+                                    egui::Label::new(
+                                        RichText::new(format!("  {:02X}", port))
+                                            .monospace()
+                                            .size(12.0)
+                                            .color(row_fg),
+                                    ),
+                                );
+                                ui.add_sized(
+                                    [rc1, row_h],
+                                    egui::Label::new(
+                                        RichText::new(format!("  {}", port))
+                                            .monospace()
+                                            .size(12.0)
+                                            .color(row_fg),
+                                    ),
+                                );
+                                if editing_hex {
+                                    let te = ui.add_sized(
+                                        [rc2 - 4.0, row_h - 1.0],
+                                        egui::TextEdit::singleline(&mut state.edit_buffer)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if state.request_edit_focus {
+                                        te.request_focus();
+                                        state.request_edit_focus = false;
+                                    }
+                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        state.active_edit = None;
+                                    } else if te.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
+                                            cpu.io[port as usize] = b;
+                                        }
+                                        state.active_edit = None;
+                                    }
+                                    ui.add_sized(
+                                        [rc3, row_h],
+                                        egui::Label::new(
+                                            RichText::new(format!("  {}", val))
+                                                .monospace()
+                                                .size(12.0)
+                                                .color(row_fg),
+                                        ),
+                                    );
+                                } else {
+                                    ui.add_sized(
+                                        [rc2, row_h],
+                                        egui::Label::new(
+                                            RichText::new(format!("  {:02X}", val))
+                                                .monospace()
+                                                .size(12.0)
+                                                .color(row_fg),
+                                        ),
+                                    );
+                                    let te = ui.add_sized(
+                                        [rc3 - 4.0, row_h - 1.0],
+                                        egui::TextEdit::singleline(&mut state.edit_buffer)
+                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    );
+                                    if state.request_edit_focus {
+                                        te.request_focus();
+                                        state.request_edit_focus = false;
+                                    }
+                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        state.active_edit = None;
+                                    } else if te.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
+                                            if d <= 255 {
+                                                cpu.io[port as usize] = d as u8;
+                                            }
+                                        }
+                                        state.active_edit = None;
+                                    }
+                                }
+                            });
+                        });
+                    } else {
+                        let (r_rect, r_resp) =
+                            ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::click());
+                        if ui.is_rect_visible(r_rect) {
+                            let p = ui.painter();
+                            p.rect_filled(r_rect, 0.0, row_bg);
+                            p.text(
+                                Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:02X}", port),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", port),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + rc1 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:02X}", val),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(
+                                    r_rect.left() + rc0 + rc1 + rc2 + 7.0,
+                                    r_rect.center().y,
+                                ),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", val),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                        }
+                        if r_resp.clicked() {
+                            state.selected_port = port;
+                            state.active_edit = None;
+                            if !is_running {
+                                if let Some(pos) = r_resp.interact_pointer_pos() {
+                                    let rel_x = pos.x - r_rect.left();
+                                    if rel_x >= rc0 + rc1 && rel_x < rc0 + rc1 + rc2 {
+                                        state.active_edit = Some((port, CellEditColumn::Hex));
+                                        state.edit_buffer = format!("{:02X}", val);
+                                        state.request_edit_focus = true;
+                                    } else if rel_x >= rc0 + rc1 + rc2 {
+                                        state.active_edit = Some((port, CellEditColumn::Dec));
+                                        state.edit_buffer = format!("{}", val);
+                                        state.request_edit_focus = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             });
         });
-
-    let row_h = 21.0f32;
-    let mut scroll = egui::ScrollArea::vertical()
-        .id_salt("zt47_virtual_io_256")
-        .auto_shrink([false, false]);
-
-    if let Some(target_row) = state.scroll_to_row.take() {
-        let offset_y = ((target_row as f32) * (row_h + ui.spacing().item_spacing.y) - row_h * 4.0)
-            .max(0.0);
-        scroll = scroll.vertical_scroll_offset(offset_y);
-    }
-
-    scroll.show_rows(ui, row_h, 256, |ui, row_range| {
-        for row_idx in row_range {
-            let port = row_idx as u8;
-            let val = cpu.io[row_idx];
-            let is_selected = port == state.selected_port;
-            let row_bg = if is_selected {
-                palette.selection_bg
-            } else if val != 0 {
-                palette.mem_used_bg
-            } else if row_idx % 2 == 1 {
-                palette.card_bg
-            } else {
-                palette.editor_bg
-            };
-            let row_fg = if is_selected {
-                palette.selection_fg
-            } else if val != 0 {
-                palette.mem_used_fg
-            } else {
-                palette.fg
-            };
-
-            egui::Frame::NONE
-                .fill(row_bg)
-                .inner_margin(egui::Margin::symmetric(6, 1))
-                .show(ui, |ui| {
-                    ui.set_height(row_h - 2.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_sized(
-                                [col_w, row_h - 2.0],
-                                egui::Button::new(
-                                    RichText::new(format!("{:02X}h", port))
-                                        .monospace()
-                                        .size(12.0)
-                                        .color(row_fg),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
-                            state.selected_port = port;
-                            state.active_edit = None;
-                        }
-                        if ui
-                            .add_sized(
-                                [col_w, row_h - 2.0],
-                                egui::Button::new(
-                                    RichText::new(format!("{}", port))
-                                        .monospace()
-                                        .size(12.0)
-                                        .color(row_fg),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
-                            state.selected_port = port;
-                            state.active_edit = None;
-                        }
-
-                        // Editable Hex Column
-                        if state.active_edit == Some((port, CellEditColumn::Hex)) && !is_running {
-                            let te = ui.add_sized(
-                                [col_w - 6.0, row_h - 2.0],
-                                egui::TextEdit::singleline(&mut state.edit_buffer)
-                                    .font(FontId::new(12.0, FontFamily::Monospace)),
-                            );
-                            if state.request_edit_focus {
-                                te.request_focus();
-                                state.request_edit_focus = false;
-                            }
-                            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                state.active_edit = None;
-                            } else if te.lost_focus()
-                                || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                            {
-                                if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
-                                    cpu.io[port as usize] = b;
-                                }
-                                state.active_edit = None;
-                            }
-                        } else if ui
-                            .add_sized(
-                                [col_w, row_h - 2.0],
-                                egui::Button::new(
-                                    RichText::new(format!("{:02X}h", val))
-                                        .monospace()
-                                        .strong()
-                                        .size(12.0)
-                                        .color(row_fg),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
-                            state.selected_port = port;
-                            if !is_running {
-                                state.active_edit = Some((port, CellEditColumn::Hex));
-                                state.edit_buffer = format!("{:02X}", val);
-                                state.request_edit_focus = true;
-                            }
-                        }
-
-                        // Editable Decimal Column
-                        if state.active_edit == Some((port, CellEditColumn::Dec)) && !is_running {
-                            let te = ui.add_sized(
-                                [col_w - 6.0, row_h - 2.0],
-                                egui::TextEdit::singleline(&mut state.edit_buffer)
-                                    .font(FontId::new(12.0, FontFamily::Monospace)),
-                            );
-                            if state.request_edit_focus {
-                                te.request_focus();
-                                state.request_edit_focus = false;
-                            }
-                            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                state.active_edit = None;
-                            } else if te.lost_focus()
-                                || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                            {
-                                if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
-                                    if d <= 255 {
-                                        cpu.io[port as usize] = d as u8;
-                                    }
-                                }
-                                state.active_edit = None;
-                            }
-                        } else if ui
-                            .add_sized(
-                                [col_w, row_h - 2.0],
-                                egui::Button::new(
-                                    RichText::new(format!("{}", val))
-                                        .monospace()
-                                        .size(12.0)
-                                        .color(row_fg),
-                                )
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
-                            state.selected_port = port;
-                            if !is_running {
-                                state.active_edit = Some((port, CellEditColumn::Dec));
-                                state.edit_buffer = format!("{}", val);
-                                state.request_edit_focus = true;
-                            }
-                        }
-                    });
-                });
-        }
-    });
 }
 
 fn show_variables_tab(
@@ -1272,108 +1613,83 @@ fn show_variables_tab(
     palette: &ThemePalette,
     actions: &mut PanelActions,
 ) {
-    let Some(prog) = program else {
-        ui.label(
-            RichText::new("Assemble your program (F8) to inspect Variables, Labels, and EQU Macros.")
-                .color(palette.muted_fg),
-        );
-        return;
-    };
-
-    egui::ScrollArea::vertical()
-        .id_salt("zt47_variables_scroll")
-        .auto_shrink([false, false])
+    egui::Frame::NONE
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
-            // 1. Variables (DB / DS)
-            ui.label(
-                RichText::new("Variables (DB / DS) — Click to view in Memory")
-                    .strong()
-                    .color(palette.accent),
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let w = ui.available_width().max(220.0);
+            let c0 = (w * 0.34).floor();
+            let c1 = (w * 0.24).floor();
+            let c2 = (w * 0.22).floor();
+            let c3 = (w - c0 - c1 - c2).max(36.0);
+            draw_table_header(
+                ui,
+                palette,
+                &[("Variable / Symbol", c0), ("Address", c1), ("Hex", c2), ("Dec", c3)],
             );
-            let mut has_vars = false;
-            for sym in prog.symbols.iter().filter(|s| s.kind == SymbolKind::Variable) {
-                has_vars = true;
-                let count = (sym.size as usize).clamp(1, 32);
-                let mut hex_bytes = String::new();
-                let mut dec_bytes = String::new();
-                for idx in 0..count {
-                    let b = cpu.peek_mem(sym.value.wrapping_add(idx as u16));
-                    if idx > 0 {
-                        hex_bytes.push(' ');
-                        dec_bytes.push_str(", ");
-                    }
-                    hex_bytes.push_str(&format!("{:02X}h", b));
-                    dec_bytes.push_str(&format!("{}", b));
-                }
-                if (sym.size as usize) > count {
-                    hex_bytes.push_str(" ...");
-                }
 
-                egui::Frame::NONE
-                    .fill(palette.card_bg)
-                    .stroke(Stroke::new(1.0_f32, palette.border))
-                    .corner_radius(egui::CornerRadius::same(5))
-                    .inner_margin(egui::Margin::symmetric(8, 5))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .link(
-                                    RichText::new(format!("{} @ {:04X}h", sym.name, sym.value))
-                                        .monospace()
-                                        .strong(),
-                                )
-                                .clicked()
-                            {
-                                actions.jump_to_memory_addr = Some(sym.value);
-                            }
-                            ui.label(
-                                RichText::new(format!("({} byte{})", sym.size, if sym.size == 1 { "" } else { "s" }))
-                                    .size(11.0)
-                                    .color(palette.muted_fg),
-                            );
-                        });
-                        ui.label(RichText::new(format!("Hex: {}", hex_bytes)).monospace().size(12.0));
+            egui::ScrollArea::vertical()
+                .id_salt("zt47_variables_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let Some(prog) = program else {
+                        ui.add_space(8.0);
                         ui.label(
-                            RichText::new(format!("Dec: [{}]", dec_bytes))
-                                .monospace()
-                                .size(11.0)
+                            RichText::new("  Assemble your program (F8) to inspect symbols.")
                                 .color(palette.muted_fg),
                         );
-                    });
-            }
-            if !has_vars {
-                ui.label(RichText::new("No DB/DS variables defined.").size(11.5).color(palette.muted_fg));
-            }
-
-            ui.add_space(8.0);
-            ui.separator();
-
-            // 2. Labels & EQU Constants
-            ui.label(
-                RichText::new("Labels & EQU Constants")
-                    .strong()
-                    .color(palette.accent),
-            );
-            for sym in prog.symbols.iter().filter(|s| s.kind != SymbolKind::Variable) {
-                let kind_tag = match sym.kind {
-                    SymbolKind::Label => "LABEL",
-                    SymbolKind::Macro => "EQU  ",
-                    SymbolKind::Variable => "VAR  ",
-                };
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "[{}] {:<16} = {:04X}h ({})  [line {}]",
-                            kind_tag, sym.name, sym.value, sym.value, sym.line
-                        ))
-                        .monospace()
-                        .size(12.0),
-                    );
-                    if sym.kind == SymbolKind::Label && ui.small_button("Mem").clicked() {
-                        actions.jump_to_memory_addr = Some(sym.value);
+                        return;
+                    };
+                    for sym in &prog.symbols {
+                        let byte_val = cpu.peek_mem(sym.value);
+                        let (hex_str, dec_str) = if sym.kind == SymbolKind::Variable {
+                            (format!("{:02X}h", byte_val), format!("{}", byte_val))
+                        } else {
+                            (format!("{:04X}h", sym.value), format!("{}", sym.value))
+                        };
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(w, 22.0), egui::Sense::click());
+                        if ui.is_rect_visible(rect) {
+                            let p = ui.painter();
+                            if resp.hovered() {
+                                p.rect_filled(rect, 0.0, palette.changed_bg);
+                            }
+                            p.text(
+                                Pos2::new(rect.left() + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &sym.name,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.fg,
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + c0 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:04X}h", sym.value),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.accent,
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + c0 + c1 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                hex_str,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.fg,
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + c0 + c1 + c2 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                dec_str,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.muted_fg,
+                            );
+                        }
+                        if resp.clicked() {
+                            actions.jump_to_memory_addr = Some(sym.value);
+                        }
                     }
                 });
-            }
         });
 }
 
@@ -1384,91 +1700,79 @@ fn show_stack_tab(
     palette: &ThemePalette,
     actions: &mut PanelActions,
 ) {
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!("Stack Pointer (SP): {:04X}h", cpu.reg.sp))
-                .monospace()
-                .strong()
-                .color(palette.accent),
-        );
-        if ui.small_button("View SP in Memory").clicked() {
-            actions.jump_to_memory_addr = Some(cpu.reg.sp);
-        }
-    });
-
-    if let Some(warn) = &cpu.stack_warning {
-        egui::Frame::NONE
-            .fill(palette.changed_bg)
-            .stroke(Stroke::new(1.0_f32, palette.warning))
-            .corner_radius(egui::CornerRadius::same(5))
-            .inner_margin(egui::Margin::symmetric(8, 5))
-            .show(ui, |ui| {
-                ui.label(RichText::new(format!("Stack Warning: {}", warn)).color(palette.warning));
-            });
-    }
-
-    if cpu.stack_frames.is_empty() {
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new("Stack is currently empty (no active PUSH or CALL frames).")
-                .color(palette.muted_fg),
-        );
-        return;
-    }
-
-    egui::ScrollArea::vertical()
-        .id_salt("zt47_stack_scroll")
-        .auto_shrink([false, false])
+    egui::Frame::NONE
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
-            for (idx, frame) in cpu.stack_frames.iter().rev().enumerate() {
-                let word = cpu.peek_mem16(frame.sp);
-                let desc = match frame.kind {
-                    StackFrameKind::CallReturn { target_addr } => {
-                        if let Some(lbl) = program.and_then(|p| p.label_at_address(target_addr)) {
-                            format!("CALL {} ({:04X}h) -> Ret {:04X}h", lbl, target_addr, word)
-                        } else {
-                            format!("CALL {:04X}h -> Ret {:04X}h", target_addr, word)
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let w = ui.available_width().max(220.0);
+            let c0 = (w * 0.25).floor();
+            let c1 = (w * 0.48).floor();
+            let c2 = (w - c0 - c1).max(40.0);
+            draw_table_header(
+                ui,
+                palette,
+                &[("Stack Loc", c0), ("Proc / Reg", c1), ("Value", c2)],
+            );
+
+            egui::ScrollArea::vertical()
+                .id_salt("zt47_stack_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for (idx, frame) in cpu.stack_frames.iter().rev().enumerate() {
+                        let word = cpu.peek_mem16(frame.sp);
+                        let desc = match frame.kind {
+                            StackFrameKind::CallReturn { target_addr } => {
+                                if let Some(lbl) =
+                                    program.and_then(|p| p.label_at_address(target_addr))
+                                {
+                                    format!("{} ({:04X}h)", lbl, target_addr)
+                                } else {
+                                    format!("Sub {:04X}h", target_addr)
+                                }
+                            }
+                            StackFrameKind::PushBC => "BC Pair".to_string(),
+                            StackFrameKind::PushDE => "DE Pair".to_string(),
+                            StackFrameKind::PushHL => "HL Pair".to_string(),
+                            StackFrameKind::PushPSW => "PSW (A+Flags)".to_string(),
+                        };
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(w, 22.0), egui::Sense::click());
+                        if ui.is_rect_visible(rect) {
+                            let p = ui.painter();
+                            if idx == 0 {
+                                p.rect_filled(rect, 0.0, palette.trace_bg);
+                            } else if resp.hovered() {
+                                p.rect_filled(rect, 0.0, palette.changed_bg);
+                            }
+                            p.text(
+                                Pos2::new(rect.left() + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:04X}h", frame.sp),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.accent,
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + c0 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                desc,
+                                FontId::new(12.0, FontFamily::Proportional),
+                                palette.fg,
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + c0 + c1 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:04X}h", word),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                palette.fg,
+                            );
+                        }
+                        if resp.clicked() {
+                            actions.jump_to_memory_addr = Some(frame.sp);
                         }
                     }
-                    StackFrameKind::PushBC => "PUSH B (BC Pair)".to_string(),
-                    StackFrameKind::PushDE => "PUSH D (DE Pair)".to_string(),
-                    StackFrameKind::PushHL => "PUSH H (HL Pair)".to_string(),
-                    StackFrameKind::PushPSW => "PUSH PSW (A + Flags)".to_string(),
-                };
-                let is_top = idx == 0;
-                egui::Frame::NONE
-                    .fill(if is_top {
-                        palette.trace_bg
-                    } else {
-                        palette.card_bg
-                    })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if is_top {
-                            palette.accent
-                        } else {
-                            palette.border
-                        },
-                    ))
-                    .corner_radius(egui::CornerRadius::same(5))
-                    .inner_margin(egui::Margin::symmetric(8, 4))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .link(
-                                    RichText::new(format!("[{:04X}h]", frame.sp))
-                                        .monospace()
-                                        .strong(),
-                                )
-                                .clicked()
-                            {
-                                actions.jump_to_memory_addr = Some(frame.sp);
-                            }
-                            ui.label(RichText::new(format!("{:04X}h", word)).monospace().strong());
-                            ui.label(RichText::new(desc).size(12.0));
-                        });
-                    });
-            }
+                });
         });
 }
 
@@ -1480,12 +1784,6 @@ fn show_keypad_tab(
     is_running: bool,
     actions: &mut PanelActions,
 ) {
-    ui.label(
-        RichText::new("2-Click Visual 8085 Instruction & Operand Builder")
-            .strong()
-            .color(palette.accent),
-    );
-
     ui.horizontal(|ui| {
         ui.label("Filter:");
         ui.add(
@@ -1498,15 +1796,16 @@ fn show_keypad_tab(
         }
     });
 
-    // Step 1: Select 8085 Mnemonic from grid
+    // 4-Column Opcode Keypad Grid (matching `TABLE_COLS 4` in `src/gui-keypad.c`)
     let filter_up = kp.filter.trim().to_ascii_uppercase();
+    let btn_w = ((ui.available_width() - 28.0) / 4.0).max(52.0);
     egui::ScrollArea::vertical()
         .id_salt("zt47_keypad_mnemonics")
-        .max_height(195.0)
+        .max_height(220.0)
         .show(ui, |ui| {
             egui::Grid::new("zt47_keypad_grid")
-                .num_columns(6)
-                .spacing([4.0, 4.0])
+                .num_columns(4)
+                .spacing([5.0, 5.0])
                 .show(ui, |ui| {
                     let mut col = 0;
                     for (idx, item) in KEYPAD_MNEMONICS.iter().enumerate() {
@@ -1531,9 +1830,9 @@ fn show_keypad_tab(
                         .fill(if selected {
                             palette.selection_bg
                         } else {
-                            palette.card_bg
+                            palette.panel_bg
                         })
-                        .min_size(egui::Vec2::new(54.0, 24.0));
+                        .min_size(Vec2::new(btn_w, 25.0));
 
                         if ui.add(btn).on_hover_text(item.desc).clicked() {
                             kp.selected_idx = idx;
@@ -1549,7 +1848,7 @@ fn show_keypad_tab(
                             }
                         }
                         col += 1;
-                        if col % 6 == 0 {
+                        if col % 4 == 0 {
                             ui.end_row();
                         }
                     }
@@ -1558,7 +1857,6 @@ fn show_keypad_tab(
 
     ui.separator();
 
-    // Step 2: Configure Operands & Insert into Editor
     let spec = &KEYPAD_MNEMONICS[kp.selected_idx.min(KEYPAD_MNEMONICS.len() - 1)];
     ui.label(
         RichText::new(format!("{} — {}", spec.mnemonic, spec.desc))
@@ -1566,18 +1864,9 @@ fn show_keypad_tab(
             .color(palette.accent),
     );
 
-    ui.horizontal(|ui| {
-        ui.label("Optional Label:");
-        ui.add(
-            egui::TextEdit::singleline(&mut kp.label_prefix)
-                .desired_width(90.0)
-                .hint_text("loop"),
-        );
-    });
-
     if !spec.arg1_choices.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Operand 1:");
+            ui.label("Reg 1:");
             for &choice in spec.arg1_choices {
                 if ui.selectable_label(kp.arg1 == choice, choice).clicked() {
                     kp.arg1 = choice.to_string();
@@ -1588,7 +1877,7 @@ fn show_keypad_tab(
 
     if !spec.arg2_choices.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Operand 2:");
+            ui.label("Reg 2:");
             for &choice in spec.arg2_choices {
                 if ui.selectable_label(kp.arg2 == choice, choice).clicked() {
                     kp.arg2 = choice.to_string();
@@ -1598,26 +1887,18 @@ fn show_keypad_tab(
     }
 
     if spec.imm != ImmKind::None {
-        let imm_hint = match spec.imm {
-            ImmKind::Imm8 => "8-bit Data / Symbol (e.g. 2Ah)",
-            ImmKind::Port8 => "8-bit Port (e.g. 01h)",
-            ImmKind::Imm16 => "16-bit Address / Label (e.g. start or 4200h)",
-            ImmKind::None => "",
-        };
         ui.horizontal(|ui| {
-            ui.label("Immediate / Symbol:");
+            ui.label("Operand:");
             ui.add(
                 egui::TextEdit::singleline(&mut kp.imm_text)
-                    .desired_width(130.0)
-                    .hint_text(imm_hint)
+                    .desired_width(120.0)
                     .font(FontId::new(12.5, FontFamily::Monospace)),
             );
         });
         if let Some(prog) = program {
             if !prog.symbols.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Pick Symbol:").size(11.0).color(palette.muted_fg));
-                    for s in prog.symbols.iter().take(12) {
+                    for s in prog.symbols.iter().take(10) {
                         if ui.small_button(&s.name).clicked() {
                             kp.imm_text = s.name.clone();
                         }
@@ -1627,7 +1908,6 @@ fn show_keypad_tab(
         }
     }
 
-    // Build preview line
     let mut built = String::new();
     let lbl = kp.label_prefix.trim().trim_end_matches(':');
     if !lbl.is_empty() {
@@ -1636,13 +1916,13 @@ fn show_keypad_tab(
     } else {
         built.push('\t');
     }
-    built.push_str(spec.mnemonic);
+    built.push_str(&spec.mnemonic.to_ascii_lowercase());
     let mut args: Vec<String> = Vec::new();
     if !spec.arg1_choices.is_empty() {
-        args.push(kp.arg1.clone());
+        args.push(kp.arg1.to_ascii_lowercase());
     }
     if !spec.arg2_choices.is_empty() {
-        args.push(kp.arg2.clone());
+        args.push(kp.arg2.to_ascii_lowercase());
     }
     if spec.imm != ImmKind::None {
         let imm = kp.imm_text.trim();
@@ -1668,11 +1948,10 @@ fn show_keypad_tab(
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add_enabled(!is_running, egui::Button::new("Insert into Editor"))
+                .add_enabled(!is_running, egui::Button::new("Insert"))
                 .clicked()
             {
                 actions.insert_keypad_line = Some(built);
-                kp.label_prefix.clear();
             }
         });
     });
@@ -1685,109 +1964,132 @@ fn show_trace_tab(
     selected_seq: &mut Option<u64>,
     actions: &mut PanelActions,
 ) {
+    // Exact C-version Trace layout (`build_trace` in `src/gui-debugger.c`):
+    // Top bordered 3-column table (`Address | Instruction | Changes`) + bottom status detail + write jump buttons
     let traces: Vec<_> = cpu.iter_traces().copied().collect();
-    if traces.is_empty() {
-        ui.label(
-            RichText::new("No instructions traced yet. Step (F5) or Execute (Ctrl+X) to record up to 160 recent CPU steps.")
-                .color(palette.muted_fg),
-        );
-        return;
-    }
-
     let latest_seq = cpu.latest_sequence();
     let current_sel = selected_seq
         .filter(|&s| cpu.trace_by_seq(s).is_some())
         .unwrap_or(latest_seq);
-    *selected_seq = Some(current_sel);
+    if !traces.is_empty() {
+        *selected_seq = Some(current_sel);
+    }
 
-    // Selected Trace Diff Summary & 1-Click Jump to Memory Write
-    if let Some(sel_entry) = cpu.trace_by_seq(current_sel) {
-        egui::Frame::NONE
-            .fill(palette.card_bg)
-            .stroke(Stroke::new(1.0_f32, palette.accent))
-            .corner_radius(egui::CornerRadius::same(5))
-            .inner_margin(egui::Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "Step #{} @ {:04X}h: {}",
-                            sel_entry.seq,
-                            sel_entry.address,
-                            sel_entry.format_mnemonic()
-                        ))
-                        .monospace()
-                        .strong()
-                        .color(palette.accent),
-                    );
-                    for w in sel_entry.writes_slice() {
-                        if !w.is_port {
-                            let btn_lbl = format!(
-                                "Jump to {:04X}h ({:02X}h \u{2192} {:02X}h)",
-                                w.address, w.before, w.after
+    let table_h = (ui.available_height() - 62.0).max(120.0);
+    egui::Frame::NONE
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
+        .show(ui, |ui| {
+            ui.set_height(table_h);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let w = ui.available_width().max(220.0);
+            let c0 = 66.0_f32;
+            let c1 = 112.0_f32;
+            let c2 = (w - c0 - c1).max(60.0);
+            draw_table_header(
+                ui,
+                palette,
+                &[("Address", c0), ("Instruction", c1), ("Changes", c2)],
+            );
+
+            let row_h = 21.0_f32;
+            egui::ScrollArea::vertical()
+                .id_salt("zt47_trace_ring_scroll")
+                .auto_shrink([false, false])
+                .show_rows(ui, row_h, traces.len(), |ui, range| {
+                    ui.spacing_mut().item_spacing = Vec2::ZERO;
+                    let rw = ui.available_width().max(200.0);
+                    for rev_idx in range {
+                        let entry = &traces[traces.len() - 1 - rev_idx];
+                        let is_sel = entry.seq == current_sel;
+                        let bg = if is_sel {
+                            palette.selection_bg
+                        } else {
+                            palette.editor_bg
+                        };
+                        let fg = if is_sel {
+                            palette.selection_fg
+                        } else {
+                            palette.fg
+                        };
+                        let (r_rect, r_resp) =
+                            ui.allocate_exact_size(Vec2::new(rw, row_h), egui::Sense::click());
+                        if ui.is_rect_visible(r_rect) {
+                            let p = ui.painter();
+                            p.rect_filled(r_rect, 0.0, bg);
+                            p.text(
+                                Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:04X}h", entry.address),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
                             );
-                            if ui.small_button(btn_lbl).clicked() {
-                                actions.jump_to_memory_addr = Some(w.address);
+                            p.text(
+                                Pos2::new(r_rect.left() + c0 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                entry.format_mnemonic(),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + c0 + c1 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                entry.format_changes(),
+                                FontId::new(11.5, FontFamily::Proportional),
+                                fg,
+                            );
+                        }
+                        if r_resp.clicked() {
+                            *selected_seq = Some(entry.seq);
+                        }
+                        if r_resp.double_clicked() {
+                            if let Some(w) = entry.writes_slice().first() {
+                                if w.is_port {
+                                    actions.jump_to_io_port = Some(w.address as u8);
+                                } else {
+                                    actions.jump_to_memory_addr = Some(w.address);
+                                }
+                            } else {
+                                actions.jump_to_memory_addr = Some(entry.address);
                             }
                         }
                     }
                 });
-                ui.label(
-                    RichText::new(sel_entry.format_changes())
-                        .monospace()
-                        .size(11.5)
-                        .color(palette.fg),
-                );
-            });
-        ui.add_space(4.0);
-    }
+        });
 
-    let row_h = 21.0f32;
-    egui::ScrollArea::vertical()
-        .id_salt("zt47_trace_ring_scroll")
-        .auto_shrink([false, false])
-        .show_rows(ui, row_h, traces.len(), |ui, range| {
-            // Show newest first so latest steps are immediately visible at top
-            for rev_idx in range {
-                let entry = &traces[traces.len() - 1 - rev_idx];
-                let is_sel = entry.seq == current_sel;
-                let bg = if is_sel {
-                    palette.selection_bg
-                } else if rev_idx % 2 == 1 {
-                    palette.card_bg
+    ui.add_space(6.0);
+    if let Some(sel_entry) = cpu.trace_by_seq(current_sel) {
+        ui.label(
+            RichText::new(sel_entry.format_changes())
+                .strong()
+                .size(12.0)
+                .color(palette.accent),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for w in sel_entry.writes_slice() {
+                let lbl = if w.is_port {
+                    format!("Port {:02X}h", w.address)
                 } else {
-                    palette.editor_bg
+                    format!("Memory {:04X}h", w.address)
                 };
-                let fg = if is_sel {
-                    palette.selection_fg
-                } else {
-                    palette.fg
-                };
-
-                let line_txt = format!(
-                    "#{:<5} {:04X}h  {:<15}  {}",
-                    entry.seq,
-                    entry.address,
-                    entry.format_mnemonic(),
-                    entry.format_changes()
-                );
-                let resp = ui.add_sized(
-                    [ui.available_width(), row_h],
-                    egui::Button::new(RichText::new(line_txt).monospace().size(11.5).color(fg))
-                        .fill(bg),
-                );
-                if resp.clicked() {
-                    *selected_seq = Some(entry.seq);
-                }
-                if resp.double_clicked() {
-                    if let Some(w) = entry.writes_slice().iter().find(|w| !w.is_port) {
-                        actions.jump_to_memory_addr = Some(w.address);
+                if ui.button(lbl).clicked() {
+                    if w.is_port {
+                        actions.jump_to_io_port = Some(w.address as u8);
                     } else {
-                        actions.jump_to_memory_addr = Some(entry.address);
+                        actions.jump_to_memory_addr = Some(w.address);
                     }
                 }
             }
         });
+    } else {
+        ui.label(
+            RichText::new("Run or step to capture instructions.")
+                .strong()
+                .size(12.0)
+                .color(palette.accent),
+        );
+    }
 }
 
 fn show_disassembly_tab(
@@ -1797,89 +2099,83 @@ fn show_disassembly_tab(
     palette: &ThemePalette,
     actions: &mut PanelActions,
 ) {
+    // Exact C-version 4-column Disassembly table (`"" | Address | Bytes | Instruction`)
     let last_addr = cpu.last_trace().map(|t| t.address);
     let rows = disassemble_window(&cpu.ram, cpu.reg.pc, last_addr, program, 24);
 
-    ui.label(
-        RichText::new("Live 24-Instruction Window around PC (click address to inspect in Memory)")
-            .size(11.5)
-            .color(palette.muted_fg),
-    );
-
-    egui::ScrollArea::vertical()
-        .id_salt("zt47_disasm_scroll")
-        .auto_shrink([false, false])
+    egui::Frame::NONE
+        .fill(palette.editor_bg)
+        .stroke(Stroke::new(1.0_f32, palette.border))
+        .corner_radius(CornerRadius::same(4))
         .show(ui, |ui| {
-            for r in &rows {
-                let is_pc = r.marker == "PC";
-                let is_last = r.marker == "LAST";
-                let bg = if is_pc {
-                    palette.trace_bg
-                } else if is_last {
-                    palette.card_bg
-                } else {
-                    Color32::TRANSPARENT
-                };
-                let fg = if is_pc {
-                    palette.trace_fg
-                } else {
-                    palette.fg
-                };
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let w = ui.available_width().max(220.0);
+            let c0 = 36.0_f32;
+            let c1 = 68.0_f32;
+            let c2 = 82.0_f32;
+            let c3 = (w - c0 - c1 - c2).max(60.0);
+            draw_table_header(
+                ui,
+                palette,
+                &[("", c0), ("Address", c1), ("Bytes", c2), ("Instruction", c3)],
+            );
 
-                egui::Frame::NONE
-                    .fill(bg)
-                    .inner_margin(egui::Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let badge = match r.marker {
-                                "PC" => "PC  \u{25b6}",
-                                "LAST" => "LAST ",
-                                _ => "     ",
-                            };
-                            ui.label(
-                                RichText::new(badge)
-                                    .monospace()
-                                    .strong()
-                                    .size(11.5)
-                                    .color(if is_pc {
-                                        palette.accent
-                                    } else {
-                                        palette.muted_fg
-                                    }),
+            egui::ScrollArea::vertical()
+                .id_salt("zt47_disasm_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = Vec2::ZERO;
+                    let rw = ui.available_width().max(200.0);
+                    for r in &rows {
+                        let is_pc = r.marker == "PC";
+                        let bg = if is_pc {
+                            palette.selection_bg
+                        } else {
+                            palette.editor_bg
+                        };
+                        let fg = if is_pc {
+                            palette.selection_fg
+                        } else {
+                            palette.fg
+                        };
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(rw, 21.0), egui::Sense::click());
+                        if ui.is_rect_visible(rect) {
+                            let p = ui.painter();
+                            p.rect_filled(rect, 0.0, bg);
+                            p.text(
+                                Pos2::new(rect.left() + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                if is_pc { "PC" } else { "" },
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
                             );
-                            if ui
-                                .link(
-                                    RichText::new(format!("{:04X}h", r.address))
-                                        .monospace()
-                                        .size(12.0),
-                                )
-                                .clicked()
-                            {
-                                actions.jump_to_memory_addr = Some(r.address);
-                            }
-                            ui.label(
-                                RichText::new(format!("{:<9}", r.bytes_hex))
-                                    .monospace()
-                                    .size(11.5)
-                                    .color(palette.muted_fg),
+                            p.text(
+                                Pos2::new(rect.left() + c0 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:04X}h", r.address),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
                             );
-                            if let Some(lbl) = &r.label {
-                                ui.label(
-                                    RichText::new(format!("{}:", lbl))
-                                        .monospace()
-                                        .size(11.5)
-                                        .color(palette.syntax_label),
-                                );
-                            }
-                            ui.label(
-                                RichText::new(&r.mnemonic)
-                                    .monospace()
-                                    .strong()
-                                    .size(12.0)
-                                    .color(fg),
+                            p.text(
+                                Pos2::new(rect.left() + c0 + c1 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &r.bytes_hex,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
                             );
-                        });
-                    });
-            }
+                            p.text(
+                                Pos2::new(rect.left() + c0 + c1 + c2 + 7.0, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &r.mnemonic,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                fg,
+                            );
+                        }
+                        if resp.clicked() {
+                            actions.jump_to_memory_addr = Some(r.address);
+                        }
+                    }
+                });
         });
 }

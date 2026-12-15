@@ -540,10 +540,14 @@ pub fn show_assembly_editor(
     egui::Frame::NONE
         .fill(palette.editor_bg)
         .stroke(Stroke::new(1.0_f32, palette.border))
-        .corner_radius(egui::CornerRadius::same(6))
+        .corner_radius(egui::CornerRadius::same(4))
         .show(ui, |ui| {
+            let max_h = (ui.available_height() - 2.0).max(60.0);
+            let max_w = (ui.available_width() - 2.0).max(120.0);
             let mut scroll = egui::ScrollArea::both()
                 .id_salt("zt47_asm_editor_scroll")
+                .max_height(max_h)
+                .max_width(max_w)
                 .auto_shrink([false, false]);
 
             if let Some(target_line) = scroll_to_line.take() {

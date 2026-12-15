@@ -3,11 +3,15 @@
 mod common;
 
 use crate::common::{
-    apply_emerald_wizard_theme, decode_logo_rgba, init_process_app_id, load_window_icon,
-    sync_wizard_window_chrome, ACCENT_BTN, ACCENT_EMERALD, APP_VERSION, BG_CARD, BG_DEEP,
-    BORDER_GLASS, TEXT_ERR, TEXT_MUTED, TEXT_PRIMARY, UNINSTALLER_APP_ID,
+    apply_emerald_wizard_theme, decode_logo_rgba, draw_glass_titlebar, glass_action_pill,
+    init_process_app_id, load_window_icon, paint_aurora_glass_backdrop,
+    paint_liquid_emerald_progress, sync_wizard_window_chrome, ACCENT_EMERALD_BRIGHT,
+    ACCENT_MINT_LIGHT, TEXT_ERR, TEXT_MUTED, UNINSTALLER_APP_ID,
 };
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{
+    self, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke,
+    StrokeKind, UiBuilder, Vec2,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -61,7 +65,9 @@ impl UninstallerApp {
             remove_user_prefs: false,
             phase: UninstallPhase::Confirm,
             progress: 0.0,
-            status_line: "Ready to uninstall.".to_string(),
+            status_line:
+                "Ready to remove installed simulator files, shortcuts, and registry entries."
+                    .to_string(),
             error_msg: None,
             rx: None,
             logo_tex,
@@ -71,7 +77,7 @@ impl UninstallerApp {
 
     fn begin_uninstall(&mut self) {
         self.phase = UninstallPhase::Running;
-        self.progress = 0.05;
+        self.progress = 0.06;
         self.status_line = "Stopping running ZT47-Simulator instances...".to_string();
         let dir = self.install_dir.clone();
         let purge_prefs = self.remove_user_prefs;
@@ -103,10 +109,12 @@ impl eframe::App for UninstallerApp {
                         match res {
                             Ok(()) => {
                                 self.status_line =
-                                    "ZT47-8085-Sim has been completely uninstalled.".to_string();
+                                    "ZT47-8085-Sim was completely removed. Click Finish to close."
+                                        .to_string();
                                 self.error_msg = None;
                             }
                             Err(e) => {
+                                self.status_line = format!("Error: {}", e);
                                 self.error_msg = Some(e);
                             }
                         }
@@ -120,173 +128,186 @@ impl eframe::App for UninstallerApp {
         }
 
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(BG_DEEP)
-                    .inner_margin(egui::Margin::symmetric(24, 20)),
-            )
+            .frame(egui::Frame::NONE.fill(Color32::TRANSPARENT))
             .show(ctx, |ui| {
-                // Header
-                ui.horizontal(|ui| {
-                    if let Some(tex) = &self.logo_tex {
-                        ui.add(egui::Image::new(tex).fit_to_exact_size(egui::Vec2::new(56.0, 56.0)));
-                        ui.add_space(8.0);
+                let full_rect = ui.max_rect();
+                paint_aurora_glass_backdrop(ctx, full_rect, true);
+
+                // Row 0: 44px Custom Draggable Glass Titlebar (`ZT47-8085-Sim Uninstaller`, `—`, `✕`)
+                if draw_glass_titlebar(ui, ctx, "ZT47-8085-Sim Uninstaller", None)
+                    && self.phase != UninstallPhase::Running
+                {
+                    if self.phase == UninstallPhase::Finished && self.error_msg.is_none() {
+                        schedule_final_dir_cleanup(&self.install_dir);
                     }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+
+                // Row 1: Center Frosted Glass Card (`Margin(22, 6, 22, 8)`)
+                let footer_h = 62.0;
+                let card_rect = Rect::from_min_max(
+                    Pos2::new(full_rect.left() + 22.0, full_rect.top() + 50.0),
+                    Pos2::new(full_rect.right() - 22.0, full_rect.bottom() - footer_h - 4.0),
+                );
+                let footer_rect = Rect::from_min_max(
+                    Pos2::new(full_rect.left() + 22.0, full_rect.bottom() - footer_h),
+                    Pos2::new(full_rect.right() - 22.0, full_rect.bottom() - 10.0),
+                );
+
+                ui.painter().rect_filled(
+                    card_rect,
+                    CornerRadius::same(16),
+                    Color32::from_rgba_unmultiplied(14, 42, 29, 178),
+                );
+                ui.painter().rect_stroke(
+                    card_rect,
+                    CornerRadius::same(16),
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(135, 238, 192, 76)),
+                    StrokeKind::Inside,
+                );
+
+                let inner = card_rect.shrink2(Vec2::new(22.0, 17.0));
+                let mut card_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(inner)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                card_ui.set_clip_rect(inner.expand(2.0));
+
+                // Hero Row: 58x58 Rounded Glass Logo Frame + "Remove ZT47-8085-Sim" + Install Path
+                card_ui.horizontal(|ui| {
+                    let (ico_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(58.0, 58.0), Sense::hover());
+                    ui.painter().rect_filled(
+                        ico_rect,
+                        CornerRadius::same(14),
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 24),
+                    );
+                    ui.painter().rect_stroke(
+                        ico_rect,
+                        CornerRadius::same(14),
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 65)),
+                        StrokeKind::Inside,
+                    );
+                    if let Some(tex) = &self.logo_tex {
+                        ui.painter().image(
+                            tex.id(),
+                            ico_rect.shrink(5.0),
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                    }
+                    ui.add_space(12.0);
                     ui.vertical(|ui| {
-                        ui.heading(
-                            RichText::new("Uninstall ZT47-8085-Sim")
-                                .size(21.0)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
+                        ui.add_space(5.0);
                         ui.label(
-                            RichText::new(format!(
-                                "Version {}  \u{00b7}  Pure-Rust Native Studio",
-                                APP_VERSION
-                            ))
-                            .size(12.5)
-                            .color(ACCENT_EMERALD),
+                            RichText::new("Remove ZT47-8085-Sim")
+                                .strong()
+                                .size(18.5)
+                                .color(Color32::WHITE),
+                        );
+                        ui.add_space(3.0);
+                        ui.label(
+                            RichText::new(self.install_dir.to_string_lossy())
+                                .font(FontId::new(11.5, FontFamily::Monospace))
+                                .color(ACCENT_MINT_LIGHT),
                         );
                     });
                 });
 
-                ui.add_space(16.0);
+                card_ui.add_space(16.0);
 
-                egui::Frame::NONE
-                    .fill(BG_CARD)
-                    .stroke(Stroke::new(1.0_f32, BORDER_GLASS))
-                    .corner_radius(egui::CornerRadius::same(10))
-                    .inner_margin(egui::Margin::symmetric(18, 16))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        match self.phase {
-                            UninstallPhase::Confirm => {
-                                ui.label(
-                                    RichText::new("Target Installation Directory:")
-                                        .size(12.0)
-                                        .color(TEXT_MUTED),
-                                );
-                                ui.label(
-                                    RichText::new(self.install_dir.to_string_lossy())
-                                        .monospace()
-                                        .strong()
-                                        .size(13.0)
-                                        .color(TEXT_PRIMARY),
-                                );
-                                ui.add_space(12.0);
-                                ui.label(
-                                    RichText::new(
-                                        "This will remove ZT47-Simulator, shortcuts, file associations, and bundled documentation from your computer.",
-                                    )
-                                    .size(12.5)
-                                    .color(TEXT_MUTED),
-                                );
-                                ui.add_space(12.0);
-                                ui.checkbox(
-                                    &mut self.remove_user_prefs,
-                                    "Also delete saved user theme/keybinding preferences",
-                                );
-                            }
-                            UninstallPhase::Running => {
-                                ui.label(
-                                    RichText::new("Removing ZT47-8085-Sim...")
-                                        .strong()
-                                        .size(14.5)
-                                        .color(ACCENT_EMERALD),
-                                );
-                                ui.add_space(10.0);
-                                ui.add(
-                                    egui::ProgressBar::new(self.progress)
-                                        .show_percentage()
-                                        .animate(true),
-                                );
-                                ui.add_space(8.0);
-                                ui.label(
-                                    RichText::new(&self.status_line)
-                                        .size(12.0)
-                                        .color(TEXT_MUTED),
-                                );
-                            }
-                            UninstallPhase::Finished => {
-                                if let Some(err) = &self.error_msg {
-                                    ui.label(
-                                        RichText::new("Uninstall encountered an issue:")
-                                            .strong()
-                                            .color(TEXT_ERR),
-                                    );
-                                    ui.add_space(6.0);
-                                    ui.label(RichText::new(err).size(12.0).color(TEXT_ERR));
-                                } else {
-                                    ui.label(
-                                        RichText::new("Uninstallation Complete")
-                                            .strong()
-                                            .size(16.0)
-                                            .color(ACCENT_EMERALD),
-                                    );
-                                    ui.add_space(8.0);
-                                    ui.label(
-                                        RichText::new(
-                                            "All ZT47-8085-Sim application files, shortcuts, and system registrations have been removed.",
-                                        )
-                                        .size(12.5)
-                                        .color(TEXT_MUTED),
-                                    );
-                                }
-                            }
-                        }
-                    });
+                if self.phase == UninstallPhase::Confirm {
+                    card_ui.checkbox(
+                        &mut self.remove_user_prefs,
+                        RichText::new("Also remove saved user theme & keybinding preferences")
+                            .size(11.8)
+                            .color(TEXT_MUTED),
+                    );
+                    card_ui.add_space(10.0);
+                } else {
+                    card_ui.add_space(18.0);
+                }
 
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
-                    ui.horizontal(|ui| {
-                        match self.phase {
-                            UninstallPhase::Confirm => {
-                                let uninst_btn = egui::Button::new(
-                                    RichText::new("Uninstall")
-                                        .strong()
-                                        .size(13.5)
-                                        .color(Color32::WHITE),
-                                )
-                                .fill(Color32::from_rgb(0x99, 0x1b, 0x1b))
-                                .stroke(Stroke::new(1.0_f32, TEXT_ERR))
-                                .min_size(egui::Vec2::new(124.0, 34.0));
+                // Status & Percentage Row
+                let pct_num = (self.progress.clamp(0.0, 1.0) * 100.0).round() as u32;
+                let status_col = if self.error_msg.is_some() {
+                    TEXT_ERR
+                } else if self.phase == UninstallPhase::Finished {
+                    ACCENT_MINT_LIGHT
+                } else {
+                    Color32::from_rgb(226, 242, 233)
+                };
 
-                                if ui.add(uninst_btn).clicked() {
-                                    self.begin_uninstall();
-                                }
-                                if ui
-                                    .add_sized([96.0, 34.0], egui::Button::new("Cancel"))
-                                    .clicked()
-                                {
-                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                }
-                            }
-                            UninstallPhase::Running => {
-                                ui.add_enabled(
-                                    false,
-                                    egui::Button::new("Uninstalling...")
-                                        .min_size(egui::Vec2::new(124.0, 34.0)),
-                                );
-                            }
-                            UninstallPhase::Finished => {
-                                // Clean "Finish" button with NO star logo!
-                                let finish_btn = egui::Button::new(
-                                    RichText::new("Finish")
-                                        .strong()
-                                        .size(13.5)
-                                        .color(Color32::WHITE),
-                                )
-                                .fill(ACCENT_BTN)
-                                .stroke(Stroke::new(1.0_f32, ACCENT_EMERALD))
-                                .min_size(egui::Vec2::new(124.0, 34.0));
-
-                                if ui.add(finish_btn).clicked() {
-                                    schedule_final_dir_cleanup(&self.install_dir);
-                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                }
-                            }
-                        }
+                card_ui.horizontal(|ui| {
+                    ui.label(RichText::new(&self.status_line).size(12.0).color(status_col));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!("{}%", pct_num))
+                                .strong()
+                                .size(12.2)
+                                .color(ACCENT_EMERALD_BRIGHT),
+                        );
                     });
                 });
+
+                card_ui.add_space(7.0);
+                paint_liquid_emerald_progress(
+                    &mut card_ui,
+                    ctx,
+                    12.0,
+                    self.progress,
+                    self.phase == UninstallPhase::Running,
+                );
+
+                // Row 2: Footer Pill Buttons (`Cancel` + `Uninstall Now` / `Finish` — NO star symbol!)
+                let mut foot_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(footer_rect)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                foot_ui.spacing_mut().item_spacing.x = 10.0;
+
+                match self.phase {
+                    UninstallPhase::Confirm => {
+                        if glass_action_pill(&mut foot_ui, "btn_uninst_now", "Uninstall Now", true, true)
+                        {
+                            self.begin_uninstall();
+                        }
+                        if glass_action_pill(&mut foot_ui, "btn_uninst_cancel", "Cancel", false, true)
+                        {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    }
+                    UninstallPhase::Running => {
+                        let _ = glass_action_pill(
+                            &mut foot_ui,
+                            "btn_uninst_busy",
+                            "Uninstall Now",
+                            true,
+                            false,
+                        );
+                        let _ = glass_action_pill(
+                            &mut foot_ui,
+                            "btn_uninst_cancel_busy",
+                            "Cancel",
+                            false,
+                            false,
+                        );
+                    }
+                    UninstallPhase::Finished => {
+                        if self.error_msg.is_some() {
+                            if glass_action_pill(&mut foot_ui, "btn_uninst_close", "Close", false, true)
+                            {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        } else if glass_action_pill(&mut foot_ui, "btn_uninst_finish", "Finish", true, true)
+                        {
+                            schedule_final_dir_cleanup(&self.install_dir);
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    }
+                }
             });
     }
 }
@@ -420,7 +441,6 @@ fn perform_uninstall(
 
     on_progress(0.85, "Removing installed application files...");
     if install_dir.exists() {
-        // Delete subdirectories & files inside install_dir (skipping our own running executable until exit)
         let self_exe = std::env::current_exe().ok();
         remove_dir_contents_except(install_dir, self_exe.as_deref());
     }
@@ -466,7 +486,6 @@ fn schedule_final_dir_cleanup(install_dir: &Path) {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // Guard against removing root or shared system dirs
         let s = install_dir.to_string_lossy();
         if s.len() > 10 && s.to_ascii_lowercase().contains("zt47") {
             let cmd_line = format!(
@@ -528,10 +547,12 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // Exact 560x340 frameless glass uninstaller window matching installer/Uninstaller.cs
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Uninstall ZT47-8085-Sim")
-        .with_inner_size([540.0, 350.0])
-        .with_min_inner_size([500.0, 330.0])
+        .with_decorations(false)
+        .with_inner_size([560.0, 340.0])
+        .with_min_inner_size([560.0, 340.0])
         .with_resizable(false);
 
     if let Some(icon) = load_window_icon() {
@@ -541,6 +562,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport,
         renderer: eframe::Renderer::Glow,
+        centered: true,
         ..Default::default()
     };
 

@@ -212,18 +212,37 @@ pub struct AppPreferences {
     pub show_side_inspector: bool,
     #[serde(default)]
     pub vim_mode: bool,
+    #[serde(default = "default_left_width")]
+    pub left_sidebar_width: f32,
+    #[serde(default = "default_right_width")]
+    pub right_inspector_width: f32,
+    #[serde(default = "default_diag_height")]
+    pub diagnostics_height: f32,
     pub recent_files: Vec<String>,
     pub custom_keybinds: HashMap<Action, KeyChord>,
+}
+
+fn default_left_width() -> f32 {
+    212.0
+}
+fn default_right_width() -> f32 {
+    440.0
+}
+fn default_diag_height() -> f32 {
+    120.0
 }
 
 impl Default for AppPreferences {
     fn default() -> Self {
         Self {
-            theme: ThemeId::System,
+            theme: ThemeId::ZT47,
             font_size: 14.5,
             load_address_hex: "4200h".to_string(),
             show_side_inspector: true,
             vim_mode: false,
+            left_sidebar_width: default_left_width(),
+            right_inspector_width: default_right_width(),
+            diagnostics_height: default_diag_height(),
             recent_files: Vec::new(),
             custom_keybinds: HashMap::new(),
         }

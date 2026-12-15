@@ -11,7 +11,6 @@ use crate::editor::{
     char_index_to_byte_offset, line_to_char_index, show_assembly_editor, store_editor_cursor,
 };
 use crate::keybinds::{Action, AppPreferences, KeyChord};
-use crate::vim::{VimHostCommand, VimState, VimStepOutcome, VimSubMode};
 use crate::panels::{
     show_cpu_inspector, show_inspector_tabs, InspectorTab, IoViewState, KeypadState,
     MemoryViewState, PanelActions, QuickPokeState,
@@ -21,8 +20,9 @@ use crate::platform::{
     open_offline_user_guide, sync_native_window_chrome, trim_startup_working_set,
     APP_USER_MODEL_ID,
 };
-use crate::themes::{apply_palette_to_egui, ThemeId, ThemePalette};
-use eframe::egui::{self, FontFamily, FontId, Key, Modifiers, RichText, Stroke};
+use crate::themes::{apply_palette_to_egui, blend, ThemeId, ThemePalette};
+use crate::vim::{VimHostCommand, VimState, VimStepOutcome, VimSubMode};
+use eframe::egui::{self, CornerRadius, FontFamily, FontId, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -51,6 +51,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
 
 #[global_allocator]
 static GLOBAL_ALLOC: CountingAlloc = CountingAlloc;
+
 use zt47_asm::{
     assemble, assemble_to_cursor, extract_auto_breakpoints, parse_bulk_memory_data,
     parse_hex_address, validate, AssembledProgram, BulkMemoryFormat, DiagLevel, Diagnostic,
@@ -133,6 +134,7 @@ struct Zt47StudioApp {
     pending_editor_cursor_sync: Option<usize>,
     focus_editor_next_frame: bool,
     focus_vim_cmd_next_frame: bool,
+    statusbar_text: String,
 
     // Find / Go to Line bar
     show_find_bar: bool,
@@ -165,6 +167,8 @@ struct Zt47StudioApp {
     capturing_keybind_for: Option<Action>,
     show_theme_gallery: bool,
     theme_filter: String,
+    show_examples_modal: bool,
+    show_welcome_modal: bool,
     show_about_modal: bool,
     pending_discard: Option<PendingDiscardAction>,
     allow_immediate_close: bool,
@@ -188,6 +192,10 @@ impl Zt47StudioApp {
                 .load_texture("zt47_chip_logo", img, egui::TextureOptions::LINEAR)
         });
 
+        let init_char = line_to_char_index(DEFAULT_TEMPLATE_ASM, 12);
+        let mut vim = VimState::new();
+        vim.cursor = init_char;
+
         let mut app = Self {
             prefs,
             os_prefers_dark,
@@ -201,27 +209,23 @@ impl Zt47StudioApp {
             dirty: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-            cursor_line: 10,
+            cursor_line: 12,
             cursor_col: 0,
-            cursor_char_idx: 0,
+            cursor_char_idx: init_char,
             scroll_editor_to_line: None,
             breakpoints: BTreeSet::new(),
-            vim: VimState::new(),
+            vim,
             vim_insert_coalescing: false,
-            pending_editor_cursor_sync: None,
+            pending_editor_cursor_sync: Some(init_char),
             focus_editor_next_frame: false,
             focus_vim_cmd_next_frame: false,
+            statusbar_text: "Welcome to ZT47-8085-Sim".to_string(),
             show_find_bar: false,
             find_query: String::new(),
             goto_line_input: String::new(),
             cpu: Cpu8085::new(),
             program: None,
-            diagnostics: vec![Diagnostic {
-                line: 0,
-                level: DiagLevel::Info,
-                message: "Ready — Pure-Rust Intel 8085 Studio (F8 Assemble, Ctrl+X Execute, Ctrl+D Debug, F1 User Guide)."
-                    .to_string(),
-            }],
+            diagnostics: Vec::new(),
             sim_state: SimState::Idle,
             trace_mode: TraceMode::Run,
             first_step_after_resume: true,
@@ -240,6 +244,8 @@ impl Zt47StudioApp {
             capturing_keybind_for: None,
             show_theme_gallery: false,
             theme_filter: String::new(),
+            show_examples_modal: false,
+            show_welcome_modal: false,
             show_about_modal: false,
             pending_discard: None,
             allow_immediate_close: false,
@@ -260,7 +266,9 @@ impl Zt47StudioApp {
     }
 
     fn parse_load_addr_i32(&self) -> i32 {
-        match parse_hex_address(&self.prefs.load_address_hex) {
+        let txt = self.prefs.load_address_hex.trim();
+        let effective = if txt.is_empty() { "4200h" } else { txt };
+        match parse_hex_address(effective) {
             Ok(a) => a as i32,
             Err(_) => -1,
         }
@@ -327,27 +335,27 @@ impl Zt47StudioApp {
         if enable {
             self.vim.cursor = self.cursor_char_idx;
             self.vim.reset_to_normal(&self.source);
-            self.vim.status_msg = "Vim Mode ON (Esc=Normal, i=Insert, v=Visual, :novim or Alt+V=Off)".to_string();
+            self.vim.status_msg.clear();
             self.pending_editor_cursor_sync = Some(self.vim.cursor);
-            self.diagnostics = vec![Diagnostic {
-                line: 0,
-                level: DiagLevel::Info,
-                message: "Vim Mode enabled (NORMAL) — Click the VIM button, press Alt+V, or run :novim anytime to turn it off.".to_string(),
-            }];
+            self.statusbar_text =
+                "Vim Mode ON (NORMAL) — Click VIM button, press Alt+V, or type :novim to turn off"
+                    .to_string();
         } else {
             self.vim.mode = VimSubMode::Normal;
             self.vim.cmd_input.clear();
             self.vim.status_msg.clear();
             self.pending_editor_cursor_sync = Some(self.cursor_char_idx);
-            self.diagnostics = vec![Diagnostic {
-                line: 0,
-                level: DiagLevel::Info,
-                message: "Vim Mode disabled — Standard modeless editor active (click Vim: OFF or press Alt+V to re-enable).".to_string(),
-            }];
+            self.statusbar_text = "Vim Mode OFF — Standard editor active (Alt+V to enable)".to_string();
         }
     }
 
-    fn apply_vim_step_outcome(&mut self, ctx: &egui::Context, outcome: VimStepOutcome, before_edit: String, before_cursor: usize) {
+    fn apply_vim_step_outcome(
+        &mut self,
+        ctx: &egui::Context,
+        outcome: VimStepOutcome,
+        before_edit: String,
+        before_cursor: usize,
+    ) {
         if outcome.start_insert_coalesce {
             if !self.vim_insert_coalescing {
                 self.record_undo_snapshot(before_edit.clone(), before_cursor);
@@ -378,6 +386,10 @@ impl Zt47StudioApp {
             self.focus_vim_cmd_next_frame = true;
         }
 
+        if !self.vim.status_msg.is_empty() {
+            self.statusbar_text = self.vim.status_msg.clone();
+        }
+
         if let Some(cmd) = outcome.host_cmd {
             match cmd {
                 VimHostCommand::Undo => self.do_undo(),
@@ -391,17 +403,15 @@ impl Zt47StudioApp {
                             self.dirty = false;
                             let disp = dest.to_string_lossy().to_string();
                             self.prefs.push_recent_file(&disp);
-                            self.vim.status_msg = format!("\"{}\" written", disp);
+                            self.statusbar_text = format!("Saved '{}'", disp);
                         }
                         Err(e) => {
-                            self.vim.status_msg = format!("Save error: {}", e);
+                            self.statusbar_text = format!("Save error: {}", e);
                         }
                     }
                 }
                 VimHostCommand::Save(None) => {
-                    if self.save_file(false) {
-                        self.vim.status_msg = "Written".to_string();
-                    }
+                    self.save_file(false);
                 }
                 VimHostCommand::Quit { force, save_first } => {
                     if save_first {
@@ -438,7 +448,7 @@ impl Zt47StudioApp {
                 }
                 VimHostCommand::ClearBreakpoints => {
                     self.breakpoints.clear();
-                    self.vim.status_msg = "Cleared all breakpoints".to_string();
+                    self.statusbar_text = "Cleared all breakpoints".to_string();
                 }
                 VimHostCommand::ShowListing => {
                     self.show_assembler_listing();
@@ -475,7 +485,7 @@ impl Zt47StudioApp {
     }
 
     // ========================================================================
-    // File & Example Workflow (Atomic Safe Save + Dirty Confirmation)
+    // File & Example Workflow
     // ========================================================================
 
     fn request_discard_or_run(&mut self, action: PendingDiscardAction) {
@@ -497,18 +507,15 @@ impl Zt47StudioApp {
                 self.undo_stack.clear();
                 self.redo_stack.clear();
                 self.breakpoints.clear();
-                self.cursor_line = 10;
-                self.cursor_char_idx = line_to_char_index(&self.source, 10);
+                self.diagnostics.clear();
+                self.cursor_line = 12;
+                self.cursor_char_idx = line_to_char_index(&self.source, 12);
                 self.vim.cursor = self.cursor_char_idx;
                 self.vim.reset_to_normal(&self.source);
                 self.vim_insert_coalescing = false;
                 self.pending_editor_cursor_sync = Some(self.vim.cursor);
                 self.scroll_editor_to_line = Some(0);
-                self.diagnostics = vec![Diagnostic {
-                    line: 0,
-                    level: DiagLevel::Info,
-                    message: "Created new 8085 assembly template.".to_string(),
-                }];
+                self.statusbar_text = "New source file created".to_string();
             }
             PendingDiscardAction::OpenDialog => {
                 if let Some(path) = rfd::FileDialog::new()
@@ -527,7 +534,7 @@ impl Zt47StudioApp {
                 if let Some(ex) = BUNDLED_EXAMPLES.get(idx) {
                     self.stop_debug();
                     self.source = ex.source.replace("\r\n", "\n");
-                    self.current_file = None; // Editable copy: first Save prompts for destination!
+                    self.current_file = None;
                     self.example_title = Some(ex.filename.to_string());
                     self.dirty = false;
                     self.undo_stack.clear();
@@ -540,19 +547,8 @@ impl Zt47StudioApp {
                     self.vim_insert_coalescing = false;
                     self.pending_editor_cursor_sync = Some(0);
                     self.scroll_editor_to_line = Some(0);
-                    let bp_note = if self.breakpoints.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" ({} automatic ;@ breakpoint(s) set)", self.breakpoints.len())
-                    };
-                    self.diagnostics = vec![Diagnostic {
-                        line: 0,
-                        level: DiagLevel::Info,
-                        message: format!(
-                            "Loaded example '{}' as editable copy{}.",
-                            ex.title, bp_note
-                        ),
-                    }];
+                    self.diagnostics.clear();
+                    self.statusbar_text = format!("Opened example '{}'", ex.filename);
                 }
             }
             PendingDiscardAction::QuitApp => {
@@ -579,13 +575,10 @@ impl Zt47StudioApp {
                 self.vim_insert_coalescing = false;
                 self.pending_editor_cursor_sync = Some(0);
                 self.scroll_editor_to_line = Some(0);
+                self.diagnostics.clear();
                 let display = path.to_string_lossy().to_string();
                 self.prefs.push_recent_file(&display);
-                self.diagnostics = vec![Diagnostic {
-                    line: 0,
-                    level: DiagLevel::Info,
-                    message: format!("Opened '{}'.", display),
-                }];
+                self.statusbar_text = format!("Opened '{}'", display);
             }
             Err(err) => {
                 self.diagnostics = vec![Diagnostic {
@@ -627,28 +620,12 @@ impl Zt47StudioApp {
         let display = dest.to_string_lossy().to_string();
         self.prefs.push_recent_file(&display);
 
-        // Non-destructive validation on save (never disturbs paused CPU state!)
-        let mut diags = validate(&self.source, self.parse_load_addr_i32());
-        if diags.is_empty() {
-            diags.push(Diagnostic {
-                line: 0,
-                level: DiagLevel::Info,
-                message: format!("Saved '{}' (syntax valid).", display),
-            });
+        let diags = validate(&self.source, self.parse_load_addr_i32());
+        self.statusbar_text = if diags.is_empty() {
+            format!("Saved '{}'", display)
         } else {
-            diags.insert(
-                0,
-                Diagnostic {
-                    line: 0,
-                    level: DiagLevel::Warning,
-                    message: format!(
-                        "Saved '{}' ({} assembly issue(s) found).",
-                        display,
-                        diags.len()
-                    ),
-                },
-            );
-        }
+            format!("Saved '{}' ({} diagnostic(s))", display, diags.len())
+        };
         self.diagnostics = diags;
         true
     }
@@ -688,6 +665,8 @@ impl Zt47StudioApp {
                 self.cpu.clear_trace();
                 self.cpu.clear_stack_frames();
                 self.sim_state = SimState::Idle;
+                self.statusbar_text =
+                    format!("Program assembled successfully at {:04X}h", prog.entry_addr);
                 self.program = Some(prog);
                 self.pulse_pc();
                 true
@@ -699,6 +678,7 @@ impl Zt47StudioApp {
                         self.scroll_editor_to_line = Some(first.line - 1);
                     }
                 }
+                self.statusbar_text = format!("Assembly failed ({} error(s))", errs.len());
                 self.diagnostics = errs;
                 false
             }
@@ -710,10 +690,10 @@ impl Zt47StudioApp {
             return;
         }
         if self.sim_state == SimState::Paused {
-            // Continue from current paused PC
             self.trace_mode = TraceMode::Run;
             self.first_step_after_resume = true;
             self.sim_state = SimState::Running;
+            self.statusbar_text = "Continuing execution...".to_string();
             return;
         }
         if !self.assemble_only() {
@@ -724,26 +704,19 @@ impl Zt47StudioApp {
                 .map(|ln| (prog.entry_addr, ln))
         });
         if let Some((entry_addr, entry_line)) = entry_bp {
-            // If a user placed a breakpoint right on the entry line, pause immediately before entry!
             if self.breakpoints.contains(&entry_line) {
                 self.sim_state = SimState::Paused;
                 self.sync_editor_to_pc();
                 self.pulse_pc();
-                self.diagnostics = vec![Diagnostic {
-                    line: entry_line + 1,
-                    level: DiagLevel::Info,
-                    message: format!(
-                        "Paused at entry breakpoint {:04X}h (line {}).",
-                        entry_addr,
-                        entry_line + 1
-                    ),
-                }];
+                self.statusbar_text =
+                    format!("Breakpoint hit at {:04X}h (line {})", entry_addr, entry_line + 1);
                 return;
             }
         }
         self.trace_mode = TraceMode::Run;
         self.first_step_after_resume = true;
         self.sim_state = SimState::Running;
+        self.statusbar_text = "Running...".to_string();
     }
 
     fn start_debug(&mut self) {
@@ -756,14 +729,8 @@ impl Zt47StudioApp {
         self.sim_state = SimState::Paused;
         self.sync_editor_to_pc();
         self.pulse_pc();
-        self.diagnostics = vec![Diagnostic {
-            line: self.cursor_line + 1,
-            level: DiagLevel::Info,
-            message: format!(
-                "Debug session started — paused before entry instruction at {:04X}h.",
-                self.cpu.reg.pc
-            ),
-        }];
+        self.statusbar_text =
+            format!("Debugging paused at {:04X}h (line {})", self.cpu.reg.pc, self.cursor_line + 1);
     }
 
     fn step_in(&mut self) {
@@ -821,7 +788,6 @@ impl Zt47StudioApp {
                 return;
             };
             let Some(target_pc) = prog.addr_for_executable_line(target_line) else {
-                // Non-destructive: preserve paused CPU state when cursor is on comment/DB/DS!
                 self.diagnostics = vec![Diagnostic {
                     line: target_line + 1,
                     level: DiagLevel::Error,
@@ -838,7 +804,6 @@ impl Zt47StudioApp {
             return;
         }
 
-        // From Idle: non-destructively assemble_to_cursor
         let load_addr = self.parse_load_addr_i32();
         match assemble_to_cursor(&self.source, load_addr, target_line) {
             Ok((prog, target_pc)) => {
@@ -870,22 +835,14 @@ impl Zt47StudioApp {
             self.sim_state = SimState::Paused;
             self.sync_editor_to_pc();
             self.pulse_pc();
-            self.diagnostics = vec![Diagnostic {
-                line: self.cursor_line + 1,
-                level: DiagLevel::Info,
-                message: format!("Execution paused at {:04X}h.", self.cpu.reg.pc),
-            }];
+            self.statusbar_text = format!("Paused at {:04X}h", self.cpu.reg.pc);
         }
     }
 
     fn stop_debug(&mut self) {
         if self.sim_state != SimState::Idle {
             self.sim_state = SimState::Idle;
-            self.diagnostics = vec![Diagnostic {
-                line: 0,
-                level: DiagLevel::Info,
-                message: "Stopped execution / debug session.".to_string(),
-            }];
+            self.statusbar_text = "Execution stopped".to_string();
         }
     }
 
@@ -894,13 +851,9 @@ impl Zt47StudioApp {
         self.cpu.reset_all();
         self.program = None;
         self.selected_trace_seq = None;
+        self.diagnostics.clear();
         self.pulse_pc();
-        self.diagnostics = vec![Diagnostic {
-            line: 0,
-            level: DiagLevel::Info,
-            message: "Reset all CPU registers (SP=FFFFh, PC=0000h), flags, I/O ports, and 64 KB RAM."
-                .to_string(),
-        }];
+        self.statusbar_text = "Reset all registers, flags, I/O ports, and memory".to_string();
     }
 
     fn show_assembler_listing(&mut self) {
@@ -936,7 +889,6 @@ impl Zt47StudioApp {
             return;
         };
 
-        // Precompute active breakpoint PC addresses for O(1) lookup inside the hot slice
         let mut bp_mask = [false; 65_536];
         for &ln in &self.breakpoints {
             if let Some(addr) = prog.addr_for_executable_line(ln) {
@@ -971,48 +923,32 @@ impl Zt47StudioApp {
                 self.sim_state = SimState::Idle;
                 self.selected_trace_seq = Some(self.cpu.latest_sequence());
                 self.pulse_pc();
-                self.diagnostics = vec![Diagnostic {
-                    line: 0,
-                    level: DiagLevel::Info,
-                    message: format!(
-                        "Program halted cleanly (HLT) after {} instructions ({} T-states).",
-                        self.cpu.latest_sequence(),
-                        self.cpu.cycles
-                    ),
-                }];
+                self.statusbar_text = format!(
+                    "Halted cleanly (HLT) after {} instructions ({} T-states)",
+                    self.cpu.latest_sequence(),
+                    self.cpu.cycles
+                );
             }
             SliceResult::PausedBreakpoint(pc) => {
                 self.sim_state = SimState::Paused;
                 self.sync_editor_to_pc();
                 self.pulse_pc();
                 let ln = self.cursor_line + 1;
-                self.diagnostics = vec![Diagnostic {
-                    line: ln,
-                    level: DiagLevel::Info,
-                    message: format!("Breakpoint hit at {:04X}h (line {}).", pc, ln),
-                }];
+                self.statusbar_text = format!("Breakpoint hit at {:04X}h (line {})", pc, ln);
             }
             SliceResult::PausedStep(pc) => {
                 self.sim_state = SimState::Paused;
                 self.sync_editor_to_pc();
                 self.pulse_pc();
                 let ln = self.cursor_line + 1;
-                self.diagnostics = vec![Diagnostic {
-                    line: ln,
-                    level: DiagLevel::Info,
-                    message: format!("Paused at {:04X}h (line {}).", pc, ln),
-                }];
+                self.statusbar_text = format!("Paused at {:04X}h (line {})", pc, ln);
             }
             SliceResult::PausedCursor(pc) => {
                 self.sim_state = SimState::Paused;
                 self.sync_editor_to_pc();
                 self.pulse_pc();
                 let ln = self.cursor_line + 1;
-                self.diagnostics = vec![Diagnostic {
-                    line: ln,
-                    level: DiagLevel::Info,
-                    message: format!("Reached cursor target at {:04X}h (line {}).", pc, ln),
-                }];
+                self.statusbar_text = format!("Reached cursor at {:04X}h (line {})", pc, ln);
             }
             SliceResult::PausedWatchpoint {
                 pc,
@@ -1030,37 +966,43 @@ impl Zt47StudioApp {
                     .and_then(|p| p.source_line_for_addr(instr_addr))
                     .map(|l| l + 1)
                     .unwrap_or(0);
+                let msg = format!(
+                    "Watchpoint at {:04X}h hit by {:04X}h ({:02X}h \u{2192} {:02X}h); next PC {:04X}h",
+                    mem_addr, instr_addr, before, after, pc
+                );
+                self.statusbar_text = msg.clone();
                 self.diagnostics = vec![Diagnostic {
                     line: instr_line,
                     level: DiagLevel::Warning,
-                    message: format!(
-                        "Memory watchpoint at {:04X}h hit by instruction at {:04X}h ({:02X}h \u{2192} {:02X}h); next PC {:04X}h.",
-                        mem_addr, instr_addr, before, after, pc
-                    ),
+                    message: msg,
                 }];
             }
             SliceResult::UnmappedInstruction(pc) => {
                 self.sim_state = SimState::Paused;
                 self.pulse_pc();
+                let msg = format!(
+                    "Execution stopped: PC reached unmapped address {:04X}h (missing HLT or invalid branch target).",
+                    pc
+                );
+                self.statusbar_text = msg.clone();
                 self.diagnostics = vec![Diagnostic {
                     line: 0,
                     level: DiagLevel::Error,
-                    message: format!(
-                        "Execution stopped: PC reached unmapped address {:04X}h (missing HLT or invalid branch target).",
-                        pc
-                    ),
+                    message: msg,
                 }];
             }
             SliceResult::InvalidOpcode { pc, opcode } => {
                 self.sim_state = SimState::Paused;
                 self.pulse_pc();
+                let msg = format!(
+                    "Execution stopped: undocumented/invalid 8085 opcode {:02X}h at {:04X}h.",
+                    opcode, pc
+                );
+                self.statusbar_text = msg.clone();
                 self.diagnostics = vec![Diagnostic {
                     line: 0,
                     level: DiagLevel::Error,
-                    message: format!(
-                        "Execution stopped: undocumented/invalid 8085 opcode {:02X}h at {:04X}h.",
-                        opcode, pc
-                    ),
+                    message: msg,
                 }];
             }
         }
@@ -1140,10 +1082,10 @@ impl Zt47StudioApp {
     }
 
     // ========================================================================
-    // Top Menu Bar, Toolbar & Modals
+    // Exact C-Version Menu Bar (`File | Reset | Assembler | Debug | View | Help`)
     // ========================================================================
 
-    fn render_menu_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn render_menu_bar(&mut self, ui: &mut egui::Ui) {
         let is_running = self.sim_state == SimState::Running;
         let is_paused = self.sim_state == SimState::Paused;
         let is_idle = self.sim_state == SimState::Idle;
@@ -1152,18 +1094,28 @@ impl Zt47StudioApp {
             // 1. File
             ui.menu_button("File", |ui| {
                 if ui
-                    .add(egui::Button::new("New").shortcut_text(self.prefs.shortcut_label(Action::NewFile)))
+                    .add(
+                        egui::Button::new("New")
+                            .shortcut_text(self.prefs.shortcut_label(Action::NewFile)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::NewFile);
                 }
                 if ui
-                    .add(egui::Button::new("Open...").shortcut_text(self.prefs.shortcut_label(Action::OpenFile)))
+                    .add(
+                        egui::Button::new("Open...")
+                            .shortcut_text(self.prefs.shortcut_label(Action::OpenFile)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::OpenFile);
+                }
+                if ui.button("Open example...").clicked() {
+                    ui.close_menu();
+                    self.show_examples_modal = true;
                 }
                 ui.menu_button("Open Recent", |ui| {
                     if self.prefs.recent_files.is_empty() {
@@ -1180,24 +1132,67 @@ impl Zt47StudioApp {
                         }
                     }
                 });
-                ui.separator();
                 if ui
-                    .add(egui::Button::new("Save").shortcut_text(self.prefs.shortcut_label(Action::SaveFile)))
+                    .add(
+                        egui::Button::new("Save")
+                            .shortcut_text(self.prefs.shortcut_label(Action::SaveFile)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::SaveFile);
                 }
                 if ui
-                    .add(egui::Button::new("Save As...").shortcut_text(self.prefs.shortcut_label(Action::SaveFileAs)))
+                    .add(
+                        egui::Button::new("Save As...")
+                            .shortcut_text(self.prefs.shortcut_label(Action::SaveFileAs)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::SaveFileAs);
                 }
-                if ui.button("Export Assembler Listing...").clicked() {
+                if ui
+                    .add(egui::Button::new("Print / Export Listing...").shortcut_text("Ctrl+P"))
+                    .clicked()
+                {
                     ui.close_menu();
                     self.export_listing_to_file();
+                }
+                ui.separator();
+                if ui
+                    .add(
+                        egui::Button::new("Find / Go to Line...")
+                            .shortcut_text(self.prefs.shortcut_label(Action::FindGoto)),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.show_find_bar = true;
+                }
+                let vim_sc = self.prefs.shortcut_label(Action::ToggleVimMode);
+                if ui
+                    .add(
+                        egui::Button::new(if self.prefs.vim_mode {
+                            "\u{2713} Vim Mode (ON)"
+                        } else {
+                            "   Vim Mode (OFF)"
+                        })
+                        .shortcut_text(vim_sc),
+                    )
+                    .clicked()
+                {
+                    let next = !self.prefs.vim_mode;
+                    ui.close_menu();
+                    self.set_vim_mode(next);
+                }
+                if ui.button("All Themes in Settings...").clicked() {
+                    ui.close_menu();
+                    self.show_theme_gallery = true;
+                }
+                if ui.button("Keybindings...").clicked() {
+                    ui.close_menu();
+                    self.show_keybinds_modal = true;
                 }
                 ui.separator();
                 if ui
@@ -1209,133 +1204,79 @@ impl Zt47StudioApp {
                 }
             });
 
-            // 2. Edit
-            ui.menu_button("Edit", |ui| {
+            // 2. Reset
+            ui.menu_button("Reset", |ui| {
                 if ui
-                    .add_enabled(!is_running && !self.undo_stack.is_empty(), egui::Button::new("Undo").shortcut_text("Ctrl+Z"))
+                    .add_enabled(!is_running, egui::Button::new("Registers"))
                     .clicked()
                 {
                     ui.close_menu();
-                    self.do_undo();
+                    self.cpu.reset_registers();
                 }
                 if ui
-                    .add_enabled(!is_running && !self.redo_stack.is_empty(), egui::Button::new("Redo").shortcut_text("Ctrl+Y"))
+                    .add_enabled(!is_running, egui::Button::new("Flags"))
                     .clicked()
                 {
                     ui.close_menu();
-                    self.do_redo();
+                    self.cpu.reset_flags();
+                }
+                if ui
+                    .add_enabled(!is_running, egui::Button::new("IO Ports"))
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.cpu.reset_io();
+                }
+                if ui
+                    .add_enabled(!is_running, egui::Button::new("Memory"))
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.cpu.reset_memory();
                 }
                 ui.separator();
-                if ui.button("Copy All Source").clicked() {
-                    ui.close_menu();
-                    ctx.copy_text(self.source.clone());
-                }
-                if ui
-                    .add(egui::Button::new("Find / Go to Line...").shortcut_text(self.prefs.shortcut_label(Action::FindGoto)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.show_find_bar = true;
-                }
-                ui.separator();
-                if ui
-                    .add(egui::Button::new("Increase Font Size").shortcut_text(self.prefs.shortcut_label(Action::ZoomIn)))
-                    .clicked()
-                {
-                    self.adjust_font_size(1.0);
-                }
-                if ui
-                    .add(egui::Button::new("Decrease Font Size").shortcut_text(self.prefs.shortcut_label(Action::ZoomOut)))
-                    .clicked()
-                {
-                    self.adjust_font_size(-1.0);
-                }
-                if ui
-                    .add(egui::Button::new("Reset Font Size (14.5 pt)").shortcut_text("Ctrl+0"))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.prefs.font_size = 14.5;
-                    self.prefs.save();
-                }
-                ui.separator();
-                let mut vim_checked = self.prefs.vim_mode;
-                let vim_shortcut = self.prefs.shortcut_label(Action::ToggleVimMode);
                 if ui
                     .add(
-                        egui::Button::new(if vim_checked {
-                            "\u{2713} Vim Mode (ON)"
-                        } else {
-                            "   Vim Mode (OFF)"
-                        })
-                        .shortcut_text(vim_shortcut),
+                        egui::Button::new("Reset All")
+                            .shortcut_text(self.prefs.shortcut_label(Action::ResetAll)),
                     )
                     .clicked()
                 {
-                    vim_checked = !vim_checked;
                     ui.close_menu();
-                    self.set_vim_mode(vim_checked);
-                }
-                if ui.button("Keybindings...").clicked() {
-                    ui.close_menu();
-                    self.show_keybinds_modal = true;
+                    self.dispatch_action(Action::ResetAll);
                 }
             });
 
-            // 3. View (with exact 17-theme submenu & Vim toggle!)
-            ui.menu_button("View", |ui| {
-                if ui
-                    .checkbox(&mut self.prefs.show_side_inspector, "Show CPU Inspector Sidebar")
-                    .changed()
-                {
-                    self.prefs.save();
-                }
-                let mut view_vim = self.prefs.vim_mode;
-                if ui
-                    .checkbox(
-                        &mut view_vim,
-                        format!("Vim Modal Editing ({})", self.prefs.shortcut_label(Action::ToggleVimMode)),
-                    )
-                    .changed()
-                {
-                    self.set_vim_mode(view_vim);
-                }
-                ui.separator();
-                ui.menu_button("Theme", |ui| {
-                    for theme_id in ThemeId::ALL {
-                        let active = self.prefs.theme == theme_id;
-                        if ui.radio(active, theme_id.display_name()).clicked() {
-                            self.prefs.theme = theme_id;
-                            self.prefs.save();
-                            ui.close_menu();
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Theme Gallery...").clicked() {
-                        self.show_theme_gallery = true;
-                        ui.close_menu();
-                    }
-                });
-            });
-
-            // 4. Assembler
+            // 3. Assembler
             ui.menu_button("Assembler", |ui| {
                 if ui
-                    .add_enabled(!is_running, egui::Button::new("Assemble").shortcut_text(self.prefs.shortcut_label(Action::Assemble)))
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Assemble")
+                            .shortcut_text(self.prefs.shortcut_label(Action::Assemble)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::Assemble);
                 }
                 if ui
-                    .add_enabled(!is_running, egui::Button::new("Execute").shortcut_text(self.prefs.shortcut_label(Action::Execute)))
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Execute")
+                            .shortcut_text(self.prefs.shortcut_label(Action::Execute)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::Execute);
                 }
+                ui.separator();
                 if ui
-                    .add(egui::Button::new("Show Assembler Listing...").shortcut_text(self.prefs.shortcut_label(Action::ShowListing)))
+                    .add(
+                        egui::Button::new("Show listing")
+                            .shortcut_text(self.prefs.shortcut_label(Action::ShowListing)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
@@ -1343,51 +1284,20 @@ impl Zt47StudioApp {
                 }
             });
 
-            // 5. Debug
+            // 4. Debug
             ui.menu_button("Debug", |ui| {
                 if ui
-                    .add_enabled(is_idle, egui::Button::new("Start Debug").shortcut_text(self.prefs.shortcut_label(Action::StartDebug)))
+                    .add_enabled(
+                        is_idle,
+                        egui::Button::new("Start Debugging")
+                            .shortcut_text(self.prefs.shortcut_label(Action::StartDebug)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.dispatch_action(Action::StartDebug);
                 }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Step In").shortcut_text(self.prefs.shortcut_label(Action::StepIn)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.dispatch_action(Action::StepIn);
-                }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Step Over").shortcut_text(self.prefs.shortcut_label(Action::StepOver)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.dispatch_action(Action::StepOver);
-                }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Step Out").shortcut_text(self.prefs.shortcut_label(Action::StepOut)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.dispatch_action(Action::StepOut);
-                }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Run to Cursor").shortcut_text(self.prefs.shortcut_label(Action::RunToCursor)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.dispatch_action(Action::RunToCursor);
-                }
                 ui.separator();
-                if ui
-                    .add_enabled(is_paused, egui::Button::new("Continue").shortcut_text(self.prefs.shortcut_label(Action::Continue)))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.dispatch_action(Action::Continue);
-                }
                 if ui
                     .add_enabled(is_running, egui::Button::new("Pause"))
                     .clicked()
@@ -1396,77 +1306,233 @@ impl Zt47StudioApp {
                     self.pause_execution();
                 }
                 if ui
-                    .add_enabled(!is_idle, egui::Button::new("Stop Debug").shortcut_text(self.prefs.shortcut_label(Action::StopDebug)))
+                    .add_enabled(
+                        is_paused,
+                        egui::Button::new("Continue")
+                            .shortcut_text(self.prefs.shortcut_label(Action::Continue)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
-                    self.dispatch_action(Action::StopDebug);
+                    self.dispatch_action(Action::Continue);
                 }
-                ui.separator();
                 if ui
-                    .add(egui::Button::new("Toggle Breakpoint").shortcut_text(self.prefs.shortcut_label(Action::ToggleBreakpoint)))
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Run to Cursor")
+                            .shortcut_text(self.prefs.shortcut_label(Action::RunToCursor)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
-                    self.dispatch_action(Action::ToggleBreakpoint);
-                }
-                if ui.button("Clear All Breakpoints").clicked() {
-                    ui.close_menu();
-                    self.breakpoints.clear();
+                    self.dispatch_action(Action::RunToCursor);
                 }
                 if ui
-                    .add(egui::Button::new("Memory Watchpoints...").shortcut_text(self.prefs.shortcut_label(Action::Watchpoints)))
+                    .add(
+                        egui::Button::new("Memory Watchpoints...")
+                            .shortcut_text(self.prefs.shortcut_label(Action::Watchpoints)),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
                     self.watchpoints_modal.open = true;
                 }
+                ui.separator();
+                if ui
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Step in")
+                            .shortcut_text(self.prefs.shortcut_label(Action::StepIn)),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.dispatch_action(Action::StepIn);
+                }
+                if ui
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Step over")
+                            .shortcut_text(self.prefs.shortcut_label(Action::StepOver)),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.dispatch_action(Action::StepOver);
+                }
+                if ui
+                    .add_enabled(
+                        !is_running,
+                        egui::Button::new("Step out")
+                            .shortcut_text(self.prefs.shortcut_label(Action::StepOut)),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.dispatch_action(Action::StepOut);
+                }
+                ui.separator();
+                ui.menu_button("Breakpoints", |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new("Toggle breakpoint")
+                                .shortcut_text(self.prefs.shortcut_label(Action::ToggleBreakpoint)),
+                        )
+                        .clicked()
+                    {
+                        ui.close_menu();
+                        self.dispatch_action(Action::ToggleBreakpoint);
+                    }
+                    ui.separator();
+                    if ui
+                        .add(
+                            egui::Button::new("Clear all breakpoints")
+                                .shortcut_text("Ctrl+Shift+B"),
+                        )
+                        .clicked()
+                    {
+                        ui.close_menu();
+                        self.breakpoints.clear();
+                    }
+                });
+                ui.separator();
+                if ui
+                    .add_enabled(
+                        !is_idle,
+                        egui::Button::new("Stop execution")
+                            .shortcut_text(self.prefs.shortcut_label(Action::StopDebug)),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.dispatch_action(Action::StopDebug);
+                }
             });
 
-            // 6. Reset
-            ui.menu_button("Reset", |ui| {
+            // 5. View
+            ui.menu_button("View", |ui| {
                 if ui
-                    .add_enabled(!is_running, egui::Button::new("Reset Registers"))
-                    .clicked()
+                    .checkbox(&mut self.prefs.show_side_inspector, "Show/Hide side pane")
+                    .changed()
                 {
-                    ui.close_menu();
-                    self.cpu.reset_registers();
+                    self.prefs.save();
                 }
+                let mut vim_chk = self.prefs.vim_mode;
                 if ui
-                    .add_enabled(!is_running, egui::Button::new("Reset Flags"))
-                    .clicked()
+                    .checkbox(
+                        &mut vim_chk,
+                        format!(
+                            "Vim Mode ({})",
+                            self.prefs.shortcut_label(Action::ToggleVimMode)
+                        ),
+                    )
+                    .changed()
                 {
-                    ui.close_menu();
-                    self.cpu.reset_flags();
-                }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Reset I/O Ports"))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.cpu.reset_io();
-                }
-                if ui
-                    .add_enabled(!is_running, egui::Button::new("Reset 64 KB Memory"))
-                    .clicked()
-                {
-                    ui.close_menu();
-                    self.cpu.reset_memory();
+                    self.set_vim_mode(vim_chk);
                 }
                 ui.separator();
                 if ui
-                    .add(egui::Button::new("Reset All").shortcut_text(self.prefs.shortcut_label(Action::ResetAll)))
+                    .add(
+                        egui::Button::new("Undo")
+                            .shortcut_text("Ctrl+Z"),
+                    )
                     .clicked()
                 {
                     ui.close_menu();
-                    self.dispatch_action(Action::ResetAll);
+                    self.do_undo();
                 }
+                if ui
+                    .add(
+                        egui::Button::new("Redo")
+                            .shortcut_text("Ctrl+Y"),
+                    )
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.do_redo();
+                }
+                ui.separator();
+                if ui
+                    .add(
+                        egui::Button::new("Zoom In")
+                            .shortcut_text(self.prefs.shortcut_label(Action::ZoomIn)),
+                    )
+                    .clicked()
+                {
+                    self.adjust_font_size(1.0);
+                }
+                if ui
+                    .add(
+                        egui::Button::new("Zoom Out")
+                            .shortcut_text(self.prefs.shortcut_label(Action::ZoomOut)),
+                    )
+                    .clicked()
+                {
+                    self.adjust_font_size(-1.0);
+                }
+                if ui
+                    .add(egui::Button::new("Reset Zoom").shortcut_text("Ctrl+0"))
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.prefs.font_size = 14.5;
+                    self.prefs.save();
+                }
+                ui.separator();
+                if ui.button("Keybindings...").clicked() {
+                    ui.close_menu();
+                    self.show_keybinds_modal = true;
+                }
+                if ui.button("All Themes in Settings...").clicked() {
+                    ui.close_menu();
+                    self.show_theme_gallery = true;
+                }
+                ui.separator();
+                ui.menu_button("Theme", |ui| {
+                    for tid in ThemeId::CORE_5 {
+                        if ui
+                            .radio(self.prefs.theme == tid, tid.display_name())
+                            .clicked()
+                        {
+                            self.prefs.theme = tid;
+                            self.prefs.save();
+                            ui.close_menu();
+                        }
+                    }
+                    ui.separator();
+                    for tid in ThemeId::TOP_10_FAMOUS {
+                        if ui
+                            .radio(self.prefs.theme == tid, tid.display_name())
+                            .clicked()
+                        {
+                            self.prefs.theme = tid;
+                            self.prefs.save();
+                            ui.close_menu();
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("All Themes in Settings...").clicked() {
+                        self.show_theme_gallery = true;
+                        ui.close_menu();
+                    }
+                });
             });
 
-            // 7. Help
+            // 6. Help
             ui.menu_button("Help", |ui| {
+                if ui.button("Welcome").clicked() {
+                    ui.close_menu();
+                    self.show_welcome_modal = true;
+                }
                 if ui
-                    .add(egui::Button::new("Interactive HTML User Guide & Options Tour").shortcut_text("F1"))
+                    .add(egui::Button::new("Contents").shortcut_text("F1"))
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.dispatch_action(Action::UserGuide);
+                }
+                if ui
+                    .add(egui::Button::new("Assembler Tutorial").shortcut_text("Ctrl+Shift+T"))
                     .clicked()
                 {
                     ui.close_menu();
@@ -1484,36 +1550,19 @@ impl Zt47StudioApp {
                     }
                 });
                 ui.separator();
-                if ui.button("About ZT47-8085-Sim").clicked() {
+                if ui.button("About").clicked() {
                     ui.close_menu();
                     self.show_about_modal = true;
                 }
             });
-
-            // Right-side live status badge in menu bar
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let palette = self.current_palette();
-                let (state_text, state_col) = match self.sim_state {
-                    SimState::Idle => ("IDLE", palette.muted_fg),
-                    SimState::Paused => ("DEBUG PAUSED", palette.warning),
-                    SimState::Running => ("RUNNING", palette.accent),
-                };
-                ui.label(
-                    RichText::new(format!(
-                        "[{}]  Theme: {}",
-                        state_text,
-                        self.prefs.theme.display_name()
-                    ))
-                    .monospace()
-                    .strong()
-                    .size(11.5)
-                    .color(state_col),
-                );
-            });
         });
     }
 
-    fn render_toolbar(&mut self, ui: &mut egui::Ui, palette: &ThemePalette) {
+    // ========================================================================
+    // Exact C-Version Command Bar (`Open | Save | Examples || Assemble | Run | Debug | Pause | Continue | Step | To Cursor | Stop | Watchpoints | Keybinds`)
+    // ========================================================================
+
+    fn render_command_bar(&mut self, ui: &mut egui::Ui, palette: &ThemePalette) {
         let is_running = self.sim_state == SimState::Running;
         let is_paused = self.sim_state == SimState::Paused;
         let is_idle = self.sim_state == SimState::Idle;
@@ -1521,36 +1570,60 @@ impl Zt47StudioApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
 
-            if ui.button("New").on_hover_text("New File (Ctrl+N)").clicked() {
-                self.dispatch_action(Action::NewFile);
-            }
-            if ui.button("Open").on_hover_text("Open File (Ctrl+O)").clicked() {
+            if ui
+                .button("Open")
+                .on_hover_text(format!(
+                    "Open a file ({})",
+                    self.prefs.shortcut_label(Action::OpenFile)
+                ))
+                .clicked()
+            {
                 self.dispatch_action(Action::OpenFile);
             }
-            if ui.button("Save").on_hover_text("Save File (Ctrl+S)").clicked() {
+            if ui
+                .button("Save")
+                .on_hover_text(format!(
+                    "Save file ({})",
+                    self.prefs.shortcut_label(Action::SaveFile)
+                ))
+                .clicked()
+            {
                 self.dispatch_action(Action::SaveFile);
+            }
+            if ui
+                .button("Examples")
+                .on_hover_text("Open an editable copy of a bundled example program")
+                .clicked()
+            {
+                self.show_examples_modal = true;
             }
 
             ui.separator();
 
             if ui
                 .add_enabled(!is_running, egui::Button::new("Assemble"))
-                .on_hover_text("Assemble Program (F8)")
+                .on_hover_text(format!(
+                    "Assemble program into memory ({})",
+                    self.prefs.shortcut_label(Action::Assemble)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::Assemble);
             }
 
-            let exec_btn = egui::Button::new(
-                RichText::new(if is_paused { "Continue" } else { "Execute" })
+            let run_btn = egui::Button::new(
+                RichText::new("Run")
                     .strong()
                     .color(palette.selection_fg),
             )
             .fill(palette.selection_bg)
             .stroke(Stroke::new(1.0_f32, palette.accent));
             if ui
-                .add_enabled(!is_running, exec_btn)
-                .on_hover_text("Assemble & Execute / Continue (Ctrl+X or F9)")
+                .add_enabled(!is_running, run_btn)
+                .on_hover_text(format!(
+                    "Assemble and run program ({})",
+                    self.prefs.shortcut_label(Action::Execute)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::Execute);
@@ -1558,145 +1631,148 @@ impl Zt47StudioApp {
 
             if ui
                 .add_enabled(is_idle, egui::Button::new("Debug"))
-                .on_hover_text("Start Live Debug paused at entry (Ctrl+D)")
+                .on_hover_text(format!(
+                    "Assemble and start debugging paused at the first instruction ({})",
+                    self.prefs.shortcut_label(Action::StartDebug)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::StartDebug);
             }
 
-            ui.separator();
+            if ui
+                .add_enabled(is_running, egui::Button::new("Pause"))
+                .on_hover_text("Pause running execution")
+                .clicked()
+            {
+                self.pause_execution();
+            }
 
             if ui
-                .add_enabled(!is_running, egui::Button::new("Step In"))
-                .on_hover_text("Step In (F5)")
+                .add_enabled(is_paused, egui::Button::new("Continue"))
+                .on_hover_text(format!(
+                    "Continue paused execution ({})",
+                    self.prefs.shortcut_label(Action::Continue)
+                ))
+                .clicked()
+            {
+                self.dispatch_action(Action::Continue);
+            }
+
+            if ui
+                .add_enabled(!is_running, egui::Button::new("Step"))
+                .on_hover_text(format!(
+                    "Step one instruction ({} Step In, {} Step Over, {} Step Out)",
+                    self.prefs.shortcut_label(Action::StepIn),
+                    self.prefs.shortcut_label(Action::StepOver),
+                    self.prefs.shortcut_label(Action::StepOut)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::StepIn);
             }
-            if ui
-                .add_enabled(!is_running, egui::Button::new("Step Over"))
-                .on_hover_text("Step Over subroutine calls (F6)")
-                .clicked()
-            {
-                self.dispatch_action(Action::StepOver);
-            }
-            if ui
-                .add_enabled(!is_running, egui::Button::new("Step Out"))
-                .on_hover_text("Step Out of current subroutine (F7)")
-                .clicked()
-            {
-                self.dispatch_action(Action::StepOut);
-            }
+
             if ui
                 .add_enabled(!is_running, egui::Button::new("To Cursor"))
-                .on_hover_text("Run to active editor line (F4)")
+                .on_hover_text(format!(
+                    "Stop execution before the cursor instruction ({})",
+                    self.prefs.shortcut_label(Action::RunToCursor)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::RunToCursor);
             }
 
-            if is_running && ui.button("Pause").clicked() {
-                self.pause_execution();
-            }
             if ui
                 .add_enabled(!is_idle, egui::Button::new("Stop"))
-                .on_hover_text("Stop Debug / Execution (Shift+F5)")
+                .on_hover_text(format!(
+                    "Stop debugging ({})",
+                    self.prefs.shortcut_label(Action::StopDebug)
+                ))
                 .clicked()
             {
                 self.dispatch_action(Action::StopDebug);
             }
 
-            ui.separator();
-
             if ui
-                .button("Breakpoint")
-                .on_hover_text("Toggle Breakpoint on current line (Ctrl+B)")
+                .button("Watchpoints")
+                .on_hover_text(format!(
+                    "Manage memory write watchpoints ({})",
+                    self.prefs.shortcut_label(Action::Watchpoints)
+                ))
                 .clicked()
             {
-                self.dispatch_action(Action::ToggleBreakpoint);
+                self.watchpoints_modal.open = true;
             }
+
             if ui
-                .button("Reset All")
-                .on_hover_text("Reset All CPU State (Ctrl+R)")
+                .button("Keybinds")
+                .on_hover_text("View and customize keyboard shortcuts")
                 .clicked()
             {
-                self.dispatch_action(Action::ResetAll);
+                self.show_keybinds_modal = true;
             }
 
-            ui.separator();
-
-            ui.label(RichText::new("Load me at:").size(12.0));
-            let load_valid = parse_hex_address(&self.prefs.load_address_hex).is_ok();
-            let resp = ui.add_enabled(
-                !is_running,
-                egui::TextEdit::singleline(&mut self.prefs.load_address_hex)
-                    .desired_width(64.0)
-                    .font(FontId::new(12.5, FontFamily::Monospace)),
-            );
-            if resp.changed() && load_valid {
-                self.prefs.save();
-            }
-            if !load_valid {
-                ui.label(RichText::new("!").strong().color(palette.error))
-                    .on_hover_text("Load address must be 0000h–FFFFh");
-            }
-
-            ui.separator();
-
-            // 1-Click Vim Mode Toggle Pill right on the main toolbar!
-            let vim_shortcut = self.prefs.shortcut_label(Action::ToggleVimMode);
-            if self.prefs.vim_mode {
-                let (fill_col, border_col, txt_col) = match self.vim.mode {
-                    VimSubMode::Normal => (palette.selection_bg, palette.accent, palette.selection_fg),
-                    VimSubMode::Insert => (palette.accent, palette.accent, egui::Color32::BLACK),
-                    VimSubMode::Visual | VimSubMode::VisualLine => {
-                        (palette.trace_bg, palette.accent, palette.fg)
+            // Right-aligned 1-Click Vim Mode Toggle Pill
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let vim_shortcut = self.prefs.shortcut_label(Action::ToggleVimMode);
+                if self.prefs.vim_mode {
+                    let (fill_col, border_col, txt_col) = match self.vim.mode {
+                        VimSubMode::Normal => {
+                            (palette.selection_bg, palette.accent, palette.selection_fg)
+                        }
+                        VimSubMode::Insert => (palette.accent, palette.accent, egui::Color32::BLACK),
+                        VimSubMode::Visual | VimSubMode::VisualLine => {
+                            (palette.trace_bg, palette.accent, palette.fg)
+                        }
+                        VimSubMode::Replace => (palette.card_bg, palette.warning, palette.warning),
+                        VimSubMode::Command
+                        | VimSubMode::SearchForward
+                        | VimSubMode::SearchBackward => {
+                            (palette.card_bg, palette.accent, palette.accent)
+                        }
+                    };
+                    let pill = egui::Button::new(
+                        RichText::new(format!("VIM: {}", self.vim.mode.badge_label()))
+                            .monospace()
+                            .strong()
+                            .size(12.0)
+                            .color(txt_col),
+                    )
+                    .fill(fill_col)
+                    .stroke(Stroke::new(1.2_f32, border_col));
+                    if ui
+                        .add(pill)
+                        .on_hover_text(format!(
+                            "Vim Mode ON ({}) — Click, press {}, or run :novim to turn OFF",
+                            self.vim.mode.badge_label(),
+                            vim_shortcut
+                        ))
+                        .clicked()
+                    {
+                        self.set_vim_mode(false);
                     }
-                    VimSubMode::Replace => (palette.card_bg, palette.warning, palette.warning),
-                    VimSubMode::Command
-                    | VimSubMode::SearchForward
-                    | VimSubMode::SearchBackward => (palette.card_bg, palette.accent, palette.accent),
-                };
-                let pill = egui::Button::new(
-                    RichText::new(format!("VIM: {}", self.vim.mode.badge_label()))
-                        .monospace()
-                        .strong()
-                        .size(12.0)
-                        .color(txt_col),
-                )
-                .fill(fill_col)
-                .stroke(Stroke::new(1.2_f32, border_col));
-                if ui
-                    .add(pill)
-                    .on_hover_text(format!(
-                        "Vim Mode is ON ({})\nClick here, press {}, or type :novim to turn Vim Mode OFF.\n\nQuick Keys:\n• Normal: hjkl, w/b/e, 0/^/$, gg/G, f/t, %, *, /search, n/N\n• Edit: i/a/o/O, dd, ciw, yy/p, >>/<<, gcc (; comment), gUU, ~, .\n• Undo/Redo: u / U (or Ctrl+Y)\n• Ex (:): :w, :q, :42, :%s/old/new/g, :asm, :run, :dbg, :bp, :novim",
-                        self.vim.mode.badge_label(),
-                        vim_shortcut
-                    ))
-                    .clicked()
-                {
-                    self.set_vim_mode(false);
+                } else {
+                    let off_btn = egui::Button::new(
+                        RichText::new("Vim: OFF")
+                            .monospace()
+                            .size(12.0)
+                            .color(palette.muted_fg),
+                    )
+                    .fill(palette.panel_bg)
+                    .stroke(Stroke::new(1.0_f32, palette.border));
+                    if ui
+                        .add(off_btn)
+                        .on_hover_text(format!(
+                            "Click or press {} to turn Vim Mode ON",
+                            vim_shortcut
+                        ))
+                        .clicked()
+                    {
+                        self.set_vim_mode(true);
+                    }
                 }
-            } else {
-                let off_btn = egui::Button::new(
-                    RichText::new("Vim: OFF")
-                        .monospace()
-                        .size(12.0)
-                        .color(palette.muted_fg),
-                )
-                .fill(palette.card_bg)
-                .stroke(Stroke::new(1.0_f32, palette.border));
-                if ui
-                    .add(off_btn)
-                    .on_hover_text(format!(
-                        "Click or press {} to turn Vim Mode ON\n(Normal, Insert, Visual, V-Line, /Search, gcc 8085 comments & :run/:asm/:dbg commands)",
-                        vim_shortcut
-                    ))
-                    .clicked()
-                {
-                    self.set_vim_mode(true);
-                }
-            }
+            });
         });
     }
 
@@ -1718,11 +1794,7 @@ impl Zt47StudioApp {
         {
             match write_atomic_file(&dest, listing.as_bytes()) {
                 Ok(()) => {
-                    self.diagnostics = vec![Diagnostic {
-                        line: 0,
-                        level: DiagLevel::Info,
-                        message: format!("Saved assembler listing to '{}'.", dest.display()),
-                    }];
+                    self.statusbar_text = format!("Saved assembler listing to '{}'", dest.display());
                 }
                 Err(e) => {
                     self.diagnostics = vec![Diagnostic {
@@ -1733,6 +1805,133 @@ impl Zt47StudioApp {
                 }
             }
         }
+    }
+
+    fn render_diagnostics_pane(&mut self, ui: &mut egui::Ui, palette: &ThemePalette) {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.label(
+            RichText::new("Diagnostics")
+                .strong()
+                .size(12.5)
+                .color(palette.accent),
+        );
+
+        let frame_h = (ui.available_height() - 2.0).max(46.0);
+        egui::Frame::NONE
+            .fill(palette.editor_bg)
+            .stroke(Stroke::new(1.0_f32, palette.border))
+            .corner_radius(CornerRadius::same(4))
+            .show(ui, |ui| {
+                ui.set_height(frame_h);
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                let w = ui.available_width().max(180.0);
+                let c0 = 64.0_f32;
+                let c1 = 48.0_f32;
+                let c2 = (w - c0 - c1).max(80.0);
+
+                // 3-Column Header (`Level | Line | Assembler Message`) matching `live_workbench.png`
+                let hh = 24.0_f32;
+                let (h_rect, _) = ui.allocate_exact_size(Vec2::new(w, hh), Sense::hover());
+                if ui.is_rect_visible(h_rect) {
+                    let p = ui.painter();
+                    p.rect_filled(h_rect, 0.0, palette.panel_bg);
+                    let mut x = h_rect.left();
+                    for (i, &(title, cw)) in [
+                        ("Level", c0),
+                        ("Line", c1),
+                        ("Assembler Message", c2),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        p.text(
+                            Pos2::new(x + 7.0, h_rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            title,
+                            FontId::new(12.0, FontFamily::Proportional),
+                            palette.fg,
+                        );
+                        x += cw;
+                        if i < 2 {
+                            p.line_segment(
+                                [Pos2::new(x, h_rect.top()), Pos2::new(x, h_rect.bottom())],
+                                Stroke::new(1.0_f32, palette.border),
+                            );
+                        }
+                    }
+                    p.line_segment(
+                        [
+                            Pos2::new(h_rect.left(), h_rect.bottom()),
+                            Pos2::new(h_rect.right(), h_rect.bottom()),
+                        ],
+                        Stroke::new(1.0_f32, palette.border),
+                    );
+                }
+
+                let scroll_h = (frame_h - hh - 2.0).max(20.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("zt47_diag_table_scroll")
+                    .max_height(scroll_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = Vec2::ZERO;
+                        let rw = ui.available_width().max(160.0);
+                        let mut jump_line = None;
+                        for d in &self.diagnostics {
+                            let (lvl_txt, col) = match d.level {
+                                DiagLevel::Error => ("Error", palette.error),
+                                DiagLevel::Warning => ("Warning", palette.warning),
+                                DiagLevel::Info => ("Info", palette.accent),
+                            };
+                            let ln_txt = if d.line > 0 {
+                                d.line.to_string()
+                            } else {
+                                String::new()
+                            };
+                            let (r_rect, r_resp) =
+                                ui.allocate_exact_size(Vec2::new(rw, 21.0), Sense::click());
+                            if ui.is_rect_visible(r_rect) {
+                                let p = ui.painter();
+                                if r_resp.hovered() {
+                                    p.rect_filled(r_rect, 0.0, palette.changed_bg);
+                                }
+                                p.text(
+                                    Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    lvl_txt,
+                                    FontId::new(12.0, FontFamily::Proportional),
+                                    col,
+                                );
+                                p.text(
+                                    Pos2::new(r_rect.left() + c0 + 7.0, r_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    ln_txt,
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    palette.fg,
+                                );
+                                p.text(
+                                    Pos2::new(r_rect.left() + c0 + c1 + 7.0, r_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    &d.message,
+                                    FontId::new(12.0, FontFamily::Proportional),
+                                    palette.fg,
+                                );
+                            }
+                            if r_resp.clicked() && d.line > 0 {
+                                jump_line = Some(d.line - 1);
+                            }
+                        }
+                        if let Some(target_ln) = jump_line {
+                            self.cursor_line = target_ln;
+                            let target_char = line_to_char_index(&self.source, target_ln);
+                            self.cursor_char_idx = target_char;
+                            self.vim.cursor = target_char;
+                            self.pending_editor_cursor_sync = Some(target_char);
+                            self.scroll_editor_to_line = Some(target_ln);
+                            self.focus_editor_next_frame = true;
+                        }
+                    });
+            });
     }
 
     fn render_modals(&mut self, ctx: &egui::Context, palette: &ThemePalette) {
@@ -1786,10 +1985,15 @@ impl Zt47StudioApp {
                             .font(FontId::new(13.0, FontFamily::Monospace)),
                     );
 
-                    let validation = parse_hex_address(&self.bulk_modal.addr_input).and_then(|sa| {
-                        parse_bulk_memory_data(sa, self.bulk_modal.format, &self.bulk_modal.data_input)
+                    let validation =
+                        parse_hex_address(&self.bulk_modal.addr_input).and_then(|sa| {
+                            parse_bulk_memory_data(
+                                sa,
+                                self.bulk_modal.format,
+                                &self.bulk_modal.data_input,
+                            )
                             .map(|bytes| (sa, bytes))
-                    });
+                        });
 
                     ui.add_space(4.0);
                     match &validation {
@@ -1836,15 +2040,8 @@ impl Zt47StudioApp {
                             self.cpu.load_block(sa, &bytes);
                             self.mem_view.focus_address(sa);
                             self.active_tab = InspectorTab::Memory;
-                            self.diagnostics = vec![Diagnostic {
-                                line: 0,
-                                level: DiagLevel::Info,
-                                message: format!(
-                                    "Wrote {} byte(s) starting at {:04X}h.",
-                                    bytes.len(),
-                                    sa
-                                ),
-                            }];
+                            self.statusbar_text =
+                                format!("Wrote {} byte(s) starting at {:04X}h", bytes.len(), sa);
                             self.bulk_modal.open = false;
                         }
                     }
@@ -1858,17 +2055,17 @@ impl Zt47StudioApp {
         if self.show_listing_modal {
             let mut open = true;
             let mut do_export = false;
-            egui::Window::new("Assembler Machine-Code Listing")
+            egui::Window::new("Assembler Listing")
                 .open(&mut open)
                 .resizable(true)
-                .default_size([680.0, 460.0])
+                .default_size([640.0, 440.0])
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
+                        if ui.button("Save to file").clicked() {
+                            do_export = true;
+                        }
                         if ui.button("Copy to Clipboard").clicked() {
                             ctx.copy_text(self.listing_text.clone());
-                        }
-                        if ui.button("Save Listing to File...").clicked() {
-                            do_export = true;
                         }
                     });
                     ui.separator();
@@ -1894,7 +2091,7 @@ impl Zt47StudioApp {
         // 3. Memory Watchpoints Modal (Ctrl+Shift+W)
         if self.watchpoints_modal.open {
             let mut open = true;
-            egui::Window::new("Memory Write Watchpoints")
+            egui::Window::new("Memory Watchpoints")
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(true)
@@ -1935,7 +2132,9 @@ impl Zt47StudioApp {
 
                     let items = self.cpu.list_watchpoint_states();
                     if items.is_empty() {
-                        ui.label(RichText::new("No watchpoints configured.").color(palette.muted_fg));
+                        ui.label(
+                            RichText::new("No watchpoints configured.").color(palette.muted_fg),
+                        );
                     } else {
                         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                             for (addr, st) in items {
@@ -1986,7 +2185,6 @@ impl Zt47StudioApp {
         // 4. Keybindings Remap Dialog
         if self.show_keybinds_modal {
             let mut open = true;
-            // Capture pressed key if user is remapping an action
             if let Some(target_act) = self.capturing_keybind_for {
                 ctx.input(|i| {
                     if i.key_pressed(Key::Escape) {
@@ -2022,9 +2220,11 @@ impl Zt47StudioApp {
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("Click any shortcut button to press a new key combination.")
-                                .size(12.0)
-                                .color(palette.muted_fg),
+                            RichText::new(
+                                "Click any shortcut button to press a new key combination.",
+                            )
+                            .size(12.0)
+                            .color(palette.muted_fg),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("Reset Defaults").clicked() {
@@ -2065,85 +2265,267 @@ impl Zt47StudioApp {
             }
         }
 
-        // 5. Theme Gallery Dialog
+        // 5. Exact C-Version 25-Theme Settings Dialog (`Swatch | Theme | Category | Status`)
         if self.show_theme_gallery {
             let mut open = true;
-            egui::Window::new("Theme Gallery (17 Studio Themes)")
+            let mut close_now = false;
+            egui::Window::new("Theme Settings — ZT47-8085-Sim")
                 .open(&mut open)
                 .resizable(true)
-                .default_size([420.0, 420.0])
+                .default_size([560.0, 480.0])
                 .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Filter:");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.theme_filter)
-                                .desired_width(180.0)
-                                .hint_text("ZT47, High Contrast, Dark..."),
-                        );
-                        if ui.button("Use ZT47").clicked() {
-                            self.prefs.theme = ThemeId::ZT47;
-                            self.prefs.save();
-                        }
-                    });
-                    ui.separator();
-                    let filt = self.theme_filter.trim().to_ascii_lowercase();
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        for tid in ThemeId::ALL {
-                            if !filt.is_empty()
-                                && !tid.display_name().to_ascii_lowercase().contains(&filt)
-                            {
-                                continue;
-                            }
-                            let pal = tid.palette(self.os_prefers_dark);
-                            let active = self.prefs.theme == tid;
-                            egui::Frame::NONE
-                                .fill(pal.card_bg)
-                                .stroke(Stroke::new(
-                                    if active { 1.6_f32 } else { 1.0_f32 },
-                                    if active { pal.accent } else { pal.border },
-                                ))
-                                .corner_radius(egui::CornerRadius::same(6))
-                                .inner_margin(egui::Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        let (sw_rect, _) = ui.allocate_exact_size(
-                                            egui::Vec2::new(18.0, 18.0),
-                                            egui::Sense::hover(),
-                                        );
-                                        ui.painter().rect_filled(sw_rect, 4.0, pal.editor_bg);
-                                        ui.painter().circle_filled(sw_rect.center(), 5.0, pal.accent);
+                    ui.label(
+                        RichText::new(
+                            "All 25 built-in themes (Core, Top 10 Famous, and Studio). Click any theme to preview and apply immediately.",
+                        )
+                        .size(12.0)
+                        .color(palette.muted_fg),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.theme_filter)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Filter 25 themes by name or category..."),
+                    );
 
-                                        let lbl = RichText::new(tid.display_name())
-                                            .strong()
-                                            .color(pal.fg);
-                                        if ui.selectable_label(active, lbl).clicked() {
+                    let filt = self.theme_filter.trim().to_ascii_lowercase();
+                    let list_h = (ui.available_height() - 42.0).max(160.0);
+                    egui::Frame::NONE
+                        .fill(palette.editor_bg)
+                        .stroke(Stroke::new(1.0_f32, palette.border))
+                        .corner_radius(CornerRadius::same(4))
+                        .show(ui, |ui| {
+                            ui.set_height(list_h);
+                            ui.spacing_mut().item_spacing = Vec2::ZERO;
+                            let tw = ui.available_width().max(320.0);
+                            let c0 = 64.0_f32;
+                            let c1 = (tw - 64.0 - 130.0 - 80.0).max(110.0);
+                            let c2 = 130.0_f32;
+                            let c3 = 80.0_f32;
+
+                            // Table header
+                            let (hr, _) = ui.allocate_exact_size(Vec2::new(tw, 25.0), Sense::hover());
+                            if ui.is_rect_visible(hr) {
+                                let p = ui.painter();
+                                p.rect_filled(hr, 0.0, palette.panel_bg);
+                                let mut x = hr.left();
+                                for (idx, &(t, w)) in [
+                                    ("Swatch", c0),
+                                    ("Theme", c1),
+                                    ("Category", c2),
+                                    ("Status", c3),
+                                ]
+                                .iter()
+                                .enumerate()
+                                {
+                                    p.text(
+                                        Pos2::new(x + 8.0, hr.center().y),
+                                        egui::Align2::LEFT_CENTER,
+                                        t,
+                                        FontId::new(12.0, FontFamily::Proportional),
+                                        palette.fg,
+                                    );
+                                    x += w;
+                                    if idx < 3 {
+                                        p.line_segment(
+                                            [Pos2::new(x, hr.top()), Pos2::new(x, hr.bottom())],
+                                            Stroke::new(1.0_f32, palette.border),
+                                        );
+                                    }
+                                }
+                                p.line_segment(
+                                    [
+                                        Pos2::new(hr.left(), hr.bottom()),
+                                        Pos2::new(hr.right(), hr.bottom()),
+                                    ],
+                                    Stroke::new(1.0_f32, palette.border),
+                                );
+                            }
+
+                            egui::ScrollArea::vertical()
+                                .max_height(list_h - 27.0)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.spacing_mut().item_spacing = Vec2::ZERO;
+                                    let rw = ui.available_width().max(300.0);
+                                    for tid in ThemeId::ALL {
+                                        if !filt.is_empty()
+                                            && !tid
+                                                .display_name()
+                                                .to_ascii_lowercase()
+                                                .contains(&filt)
+                                            && !tid.category().to_ascii_lowercase().contains(&filt)
+                                        {
+                                            continue;
+                                        }
+                                        let tpal = tid.palette(self.os_prefers_dark);
+                                        let active = self.prefs.theme == tid;
+                                        let (rr, resp) = ui.allocate_exact_size(
+                                            Vec2::new(rw, 26.0),
+                                            Sense::click(),
+                                        );
+                                        if ui.is_rect_visible(rr) {
+                                            let p = ui.painter();
+                                            let bg = if active {
+                                                palette.selection_bg
+                                            } else if resp.hovered() {
+                                                palette.changed_bg
+                                            } else {
+                                                palette.editor_bg
+                                            };
+                                            let fg = if active {
+                                                palette.selection_fg
+                                            } else {
+                                                palette.fg
+                                            };
+                                            p.rect_filled(rr, 0.0, bg);
+
+                                            // Swatch pill
+                                            let sw = Rect::from_center_size(
+                                                Pos2::new(rr.left() + 26.0, rr.center().y),
+                                                Vec2::new(34.0, 16.0),
+                                            );
+                                            p.rect_filled(sw, CornerRadius::same(4), tpal.panel_bg);
+                                            p.rect_stroke(
+                                                sw,
+                                                CornerRadius::same(4),
+                                                Stroke::new(1.0_f32, tpal.border),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            p.circle_filled(sw.center(), 4.5, tpal.accent);
+
+                                            p.text(
+                                                Pos2::new(rr.left() + c0 + 8.0, rr.center().y),
+                                                egui::Align2::LEFT_CENTER,
+                                                tid.display_name(),
+                                                FontId::new(12.5, FontFamily::Proportional),
+                                                fg,
+                                            );
+                                            p.text(
+                                                Pos2::new(
+                                                    rr.left() + c0 + c1 + 8.0,
+                                                    rr.center().y,
+                                                ),
+                                                egui::Align2::LEFT_CENTER,
+                                                tid.category(),
+                                                FontId::new(12.0, FontFamily::Proportional),
+                                                if active { fg } else { palette.muted_fg },
+                                            );
+                                            if active {
+                                                p.text(
+                                                    Pos2::new(
+                                                        rr.left() + c0 + c1 + c2 + 8.0,
+                                                        rr.center().y,
+                                                    ),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    "Active",
+                                                    FontId::new(12.0, FontFamily::Proportional),
+                                                    fg,
+                                                );
+                                            }
+                                        }
+                                        if resp.clicked() {
                                             self.prefs.theme = tid;
                                             self.prefs.save();
                                         }
-                                        if active {
-                                            ui.with_layout(
-                                                egui::Layout::right_to_left(egui::Align::Center),
-                                                |ui| {
-                                                    ui.label(
-                                                        RichText::new("ACTIVE")
-                                                            .monospace()
-                                                            .size(11.0)
-                                                            .color(pal.accent),
-                                                    );
-                                                },
-                                            );
-                                        }
-                                    });
+                                    }
                                 });
+                        });
+
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Restore ZT47 Default").clicked() {
+                            self.prefs.theme = ThemeId::ZT47;
+                            self.prefs.save();
                         }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Close").clicked() {
+                                close_now = true;
+                            }
+                        });
                     });
                 });
-            if !open {
+            if !open || close_now {
                 self.show_theme_gallery = false;
             }
         }
 
-        // 6. About Dialog
+        // 6. Bundled Examples Picker Dialog (Toolbar `Examples` / `File -> Open example...`)
+        if self.show_examples_modal {
+            let mut open = true;
+            let mut picked_idx = None;
+            egui::Window::new("Open Bundled 8085 Example Program")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(true)
+                .default_width(450.0)
+                .show(ctx, |ui| {
+                    ui.label(
+                        RichText::new("Select an example program to open as a safe editable copy:")
+                            .size(12.0)
+                            .color(palette.muted_fg),
+                    );
+                    ui.separator();
+                    egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                        for (idx, ex) in BUNDLED_EXAMPLES.iter().enumerate() {
+                            let btn = egui::Button::new(
+                                RichText::new(format!("{}   ({})", ex.title, ex.filename))
+                                    .size(12.5),
+                            )
+                            .min_size(Vec2::new(ui.available_width(), 28.0));
+                            if ui.add(btn).clicked() {
+                                picked_idx = Some(idx);
+                            }
+                        }
+                    });
+                });
+            if let Some(idx) = picked_idx {
+                self.show_examples_modal = false;
+                self.request_discard_or_run(PendingDiscardAction::LoadExample(idx));
+            } else if !open {
+                self.show_examples_modal = false;
+            }
+        }
+
+        // 7. On-Demand `Help -> Welcome` Dialog (matching `create_window_start` in `src/interface.c`)
+        if self.show_welcome_modal {
+            let mut open = true;
+            let mut close_now = false;
+            egui::Window::new("Welcome to ZT47-8085-Sim")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(360.0)
+                .show(ctx, |ui| {
+                    ui.label(RichText::new("What do you want to do now?").strong());
+                    ui.separator();
+                    ui.label("1. How to use this simulator?");
+                    if ui.button("Tutorial & User Guide (F1)").clicked() {
+                        close_now = true;
+                        self.dispatch_action(Action::UserGuide);
+                    }
+                    ui.add_space(6.0);
+                    ui.label("2. Open an existing assembly program.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Open program...").clicked() {
+                            close_now = true;
+                            self.dispatch_action(Action::OpenFile);
+                        }
+                        if ui.button("Open example...").clicked() {
+                            close_now = true;
+                            self.show_examples_modal = true;
+                        }
+                    });
+                    ui.separator();
+                    if ui.button("Close").clicked() {
+                        close_now = true;
+                    }
+                });
+            if !open || close_now {
+                self.show_welcome_modal = false;
+            }
+        }
+
+        // 8. About Dialog
         if self.show_about_modal {
             let mut open = true;
             egui::Window::new("About ZT47-8085-Sim")
@@ -2156,19 +2538,16 @@ impl Zt47StudioApp {
                         if let Some(tex) = &self.logo_texture {
                             ui.add(
                                 egui::Image::new(tex)
-                                    .fit_to_exact_size(egui::Vec2::new(92.0, 92.0)),
+                                    .fit_to_exact_size(egui::Vec2::new(96.0, 96.0)),
                             );
                         }
                         ui.add_space(6.0);
                         ui.heading(RichText::new("ZT47-8085-Sim").strong().color(palette.accent));
-                        ui.label(
-                            RichText::new("v1.5.0 — 100% Pure-Rust Intel 8085 Microprocessor Studio")
-                                .strong(),
-                        );
+                        ui.label(RichText::new("v1.5.0").strong());
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "Hardware-accurate 246-opcode Intel 8085 CPU & Bus Simulator, Two-Pass Macro Assembler, O(1) Virtual 64 KB Memory & 256-Port I/O Debugger, 160-Step Ring Trace, and 17 Native Studio Themes — Zero GTK/C runtime dependencies.",
+                                "Intel 8085 simulator and debugger, based on GNUSim8085.\n100% Pure-Rust Native Edition — 25 Built-In Themes, Resizable Workbench & 1-Click Vim Mode.",
                             )
                             .size(12.0)
                             .color(palette.muted_fg),
@@ -2176,15 +2555,11 @@ impl Zt47StudioApp {
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(
-                                "Copyright (C) 2003–2026 Zanwer-T & GNUSim8085 Contributors\nLicensed under GNU GPL v2.0 or later",
+                                "Copyright (C) 2003 Sridhar Ratnakumar & ZT47 Contributors\nLicensed under GNU GPL v2.0 or later",
                             )
                             .size(11.0)
                             .color(palette.muted_fg),
                         );
-                        ui.add_space(6.0);
-                        if ui.button("Open Interactive HTML User Guide (F1)").clicked() {
-                            let _ = open_offline_user_guide();
-                        }
                     });
                 });
             if !open {
@@ -2192,7 +2567,7 @@ impl Zt47StudioApp {
             }
         }
 
-        // 7. Unsaved Changes Confirmation Dialog
+        // 9. Unsaved Changes Confirmation Dialog
         if let Some(pending) = self.pending_discard.clone() {
             egui::Window::new("Save your changes?")
                 .collapsible(false)
@@ -2202,11 +2577,9 @@ impl Zt47StudioApp {
                     ui.label("Unsaved assembly changes will be lost if you discard them.");
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Save").clicked() {
-                            if self.save_file(false) {
-                                self.pending_discard = None;
-                                self.execute_pending_action(pending.clone());
-                            }
+                        if ui.button("Save").clicked() && self.save_file(false) {
+                            self.pending_discard = None;
+                            self.execute_pending_action(pending.clone());
                         }
                         if ui
                             .button(RichText::new("Discard").color(palette.error))
@@ -2225,6 +2598,66 @@ impl Zt47StudioApp {
     }
 }
 
+/// Paint and interact with a `7px` GtkPaned-style vertical or horizontal resize splitter.
+fn interact_paned_splitter(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    id_salt: &str,
+    vertical_bar: bool,
+    palette: &ThemePalette,
+) -> (f32, bool) {
+    let id = ui.make_persistent_id(id_salt);
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+    let active = resp.hovered() || resp.dragged();
+
+    if active {
+        ui.ctx().set_cursor_icon(if vertical_bar {
+            egui::CursorIcon::ResizeHorizontal
+        } else {
+            egui::CursorIcon::ResizeVertical
+        });
+    }
+
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let bg = if active {
+            blend(palette.panel_bg, palette.accent, 0.18)
+        } else {
+            palette.panel_bg
+        };
+        let line_col = if active {
+            palette.accent
+        } else {
+            palette.border
+        };
+        p.rect_filled(rect, 0.0, bg);
+        if vertical_bar {
+            let cx = rect.center().x;
+            p.line_segment(
+                [Pos2::new(cx, rect.top()), Pos2::new(cx, rect.bottom())],
+                Stroke::new(if active { 1.4_f32 } else { 1.0_f32 }, line_col),
+            );
+        } else {
+            let cy = rect.center().y;
+            p.line_segment(
+                [Pos2::new(rect.left(), cy), Pos2::new(rect.right(), cy)],
+                Stroke::new(if active { 1.4_f32 } else { 1.0_f32 }, line_col),
+            );
+        }
+    }
+
+    let delta = if resp.dragged() {
+        if vertical_bar {
+            resp.drag_delta().x
+        } else {
+            resp.drag_delta().y
+        }
+    } else {
+        0.0
+    };
+    (delta, resp.drag_stopped())
+}
+
 fn write_atomic_file(dest: &Path, content: &[u8]) -> Result<(), String> {
     let parent = dest.parent().unwrap_or_else(|| Path::new("."));
     let file_name = dest
@@ -2236,25 +2669,21 @@ fn write_atomic_file(dest: &Path, content: &[u8]) -> Result<(), String> {
     std::fs::write(&tmp_path, content).map_err(|e| e.to_string())?;
     match std::fs::rename(&tmp_path, dest) {
         Ok(()) => Ok(()),
-        Err(_) => {
-            // On Windows, `rename` can fail if target exists or is locked; attempt direct write if writable, else clean up tmp
-            match std::fs::write(dest, content) {
-                Ok(()) => {
-                    let _ = std::fs::remove_file(&tmp_path);
-                    Ok(())
-                }
-                Err(err) => {
-                    let _ = std::fs::remove_file(&tmp_path);
-                    Err(err.to_string())
-                }
+        Err(_) => match std::fs::write(dest, content) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&tmp_path);
+                Ok(())
             }
-        }
+            Err(err) => {
+                let _ = std::fs::remove_file(&tmp_path);
+                Err(err.to_string())
+            }
+        },
     }
 }
 
 impl eframe::App for Zt47StudioApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        // Intercept window close if editor has unsaved changes
         if ctx.input(|i| i.viewport().close_requested()) && self.dirty && !self.allow_immediate_close
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -2265,7 +2694,6 @@ impl eframe::App for Zt47StudioApp {
             return;
         }
 
-        // Sync egui palette & native OS DWM/Cocoa/X11 titlebar whenever theme changes
         let palette = self.current_palette();
         if self.last_synced_theme != Some((self.prefs.theme, self.os_prefers_dark))
             || !self.taskbar_icon_bound
@@ -2283,27 +2711,47 @@ impl eframe::App for Zt47StudioApp {
             self.last_synced_theme = Some((self.prefs.theme, self.os_prefers_dark));
         }
 
-        // Update Window Title dynamically with active filename & dirty asterisk
-        let doc_label = self
-            .current_file
-            .as_ref()
-            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
-            .or_else(|| self.example_title.clone())
-            .unwrap_or_else(|| "Untitled.asm".to_string());
-        let title = format!(
-            "ZT47-8085-Sim — {}{}",
-            doc_label,
-            if self.dirty { " *" } else { "" }
-        );
+        // Window title matching C version (`ZT47-8085-Sim` when clean untitled, or `ZT47-8085-Sim — file.asm`)
+        let title = if let Some(p) = &self.current_file {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "program.asm".to_string());
+            format!(
+                "ZT47-8085-Sim — {}{}",
+                name,
+                if self.dirty { " *" } else { "" }
+            )
+        } else if let Some(ex) = &self.example_title {
+            format!(
+                "ZT47-8085-Sim — {}{}",
+                ex,
+                if self.dirty { " *" } else { "" }
+            )
+        } else if self.dirty {
+            "ZT47-8085-Sim *".to_string()
+        } else {
+            "ZT47-8085-Sim".to_string()
+        };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
 
-        // Handle global keyboard shortcuts (unless remapping a keybind in the Keybindings modal)
+        // Global keyboard shortcuts
         if self.capturing_keybind_for.is_none() {
             if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Num0)) {
                 self.prefs.font_size = 14.5;
                 self.prefs.save();
             } else if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Q)) {
                 self.request_discard_or_run(PendingDiscardAction::QuitApp);
+            } else if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)) {
+                self.export_listing_to_file();
+            } else if ctx.input_mut(|i| {
+                i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::B)
+            }) {
+                self.breakpoints.clear();
+            } else if ctx.input_mut(|i| {
+                i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::T)
+            }) {
+                self.dispatch_action(Action::UserGuide);
             } else if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::G)) {
                 self.show_find_bar = true;
             } else if let Some(act) = self.prefs.poll_triggered_action(ctx) {
@@ -2311,13 +2759,11 @@ impl eframe::App for Zt47StudioApp {
             }
         }
 
-        // Advance time-budgeted non-blocking 8085 simulation slice if Running
         if self.sim_state == SimState::Running {
             self.run_time_budgeted_slice(Duration::from_millis(6));
             ctx.request_repaint();
         }
 
-        // Check PC highlight pulse timer (requests smooth end-of-pulse repaint without idle spin)
         let pc_pulse_active = if let Some(until) = self.pc_pulse_until {
             let now = Instant::now();
             if now < until {
@@ -2331,8 +2777,19 @@ impl eframe::App for Zt47StudioApp {
             false
         };
 
-        // 1. Top Menu Bar & Toolbar
-        egui::TopBottomPanel::top("zt47_top_chrome")
+        // 1. Top Menu Bar (exact borderless GTK menubar row)
+        egui::TopBottomPanel::top("zt47_menubar_panel")
+            .frame(
+                egui::Frame::NONE
+                    .fill(palette.panel_bg)
+                    .inner_margin(egui::Margin::symmetric(6, 3)),
+            )
+            .show(ctx, |ui| {
+                self.render_menu_bar(ui);
+            });
+
+        // 2. Top Command Bar (`.zt47-command-bar` with top & bottom 1px borders)
+        egui::TopBottomPanel::top("zt47_command_bar_panel")
             .frame(
                 egui::Frame::NONE
                     .fill(palette.panel_bg)
@@ -2340,341 +2797,423 @@ impl eframe::App for Zt47StudioApp {
                     .stroke(Stroke::new(1.0_f32, palette.border)),
             )
             .show(ctx, |ui| {
-                self.render_menu_bar(ui, ctx);
-                ui.add_space(3.0);
-                self.render_toolbar(ui, &palette);
+                self.render_command_bar(ui, &palette);
             });
 
-        // 2. Bottom Clickable Diagnostics Panel
-        egui::TopBottomPanel::bottom("zt47_bottom_diagnostics")
-            .resizable(true)
-            .default_height(88.0)
-            .min_height(60.0)
-            .max_height(220.0)
+        // 3. Bottom Status Bar (`.zt47-statusbar`)
+        egui::TopBottomPanel::bottom("zt47_bottom_statusbar")
+            .exact_height(24.0)
             .frame(
                 egui::Frame::NONE
                     .fill(palette.panel_bg)
-                    .inner_margin(egui::Margin::symmetric(8, 5))
+                    .inner_margin(egui::Margin::symmetric(8, 2))
                     .stroke(Stroke::new(1.0_f32, palette.border)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "Diagnostics ({}) — Click row to jump to line",
-                            self.diagnostics.len()
-                        ))
-                        .strong()
-                        .size(11.5)
-                        .color(palette.muted_fg),
+                        RichText::new(&self.statusbar_text)
+                            .size(11.5)
+                            .color(palette.muted_fg),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let vim_label = if self.prefs.vim_mode {
+                        let vim_lbl = if self.prefs.vim_mode {
                             format!("VIM: {}", self.vim.mode.badge_label())
                         } else {
                             "Vim: OFF".to_string()
                         };
-                        let vim_col = if self.prefs.vim_mode {
-                            palette.accent
-                        } else {
-                            palette.muted_fg
-                        };
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new(vim_label)
+                                    RichText::new(vim_lbl)
                                         .monospace()
-                                        .strong()
                                         .size(11.0)
-                                        .color(vim_col),
+                                        .color(if self.prefs.vim_mode {
+                                            palette.accent
+                                        } else {
+                                            palette.muted_fg
+                                        }),
                                 )
-                                .fill(palette.card_bg)
-                                .stroke(Stroke::new(
-                                    1.0_f32,
-                                    if self.prefs.vim_mode {
-                                        palette.accent
-                                    } else {
-                                        palette.border
-                                    },
-                                )),
+                                .frame(false),
                             )
-                            .on_hover_text(format!(
-                                "Click or press {} to toggle Vim Mode ON / OFF",
-                                self.prefs.shortcut_label(Action::ToggleVimMode)
-                            ))
+                            .on_hover_text("Click or press Alt+V to toggle Vim Mode")
                             .clicked()
                         {
                             self.set_vim_mode(!self.prefs.vim_mode);
                         }
-
+                        ui.separator();
                         ui.label(
                             RichText::new(format!(
-                                "Ln {}, Col {}  |  Font {:.1} pt  |  BP: {}  ",
+                                "Ln {}, Col {}",
                                 self.cursor_line + 1,
-                                self.cursor_col + 1,
-                                self.prefs.font_size,
-                                self.breakpoints.len()
+                                self.cursor_col + 1
                             ))
                             .monospace()
                             .size(11.0)
                             .color(palette.muted_fg),
                         );
-
                         if self.prefs.vim_mode {
-                            let pending = self.vim.pending_display();
-                            if !pending.is_empty() {
+                            let pend = self.vim.pending_display();
+                            if !pend.is_empty() {
+                                ui.separator();
                                 ui.label(
-                                    RichText::new(format!("[{}]  ", pending))
+                                    RichText::new(pend)
                                         .monospace()
                                         .strong()
-                                        .size(11.5)
-                                        .color(palette.warning),
-                                );
-                            } else if !self.vim.status_msg.is_empty() {
-                                ui.label(
-                                    RichText::new(format!("{}  ", self.vim.status_msg))
-                                        .monospace()
                                         .size(11.0)
-                                        .color(palette.accent),
+                                        .color(palette.warning),
                                 );
                             }
                         }
                     });
                 });
-                egui::ScrollArea::vertical()
-                    .id_salt("zt47_diag_scroll")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let mut jump_line = None;
-                        for d in &self.diagnostics {
-                            let (tag, col) = match d.level {
-                                DiagLevel::Error => ("ERROR", palette.error),
-                                DiagLevel::Warning => ("WARN ", palette.warning),
-                                DiagLevel::Info => ("INFO ", palette.accent),
-                            };
-                            let line_str = if d.line > 0 {
-                                format!("L{:<4}", d.line)
-                            } else {
-                                "     ".to_string()
-                            };
-                            let row_txt = format!("[{}] {}  {}", tag, line_str, d.message);
-                            let resp = ui.add(
-                                egui::Button::new(
-                                    RichText::new(row_txt).monospace().size(12.0).color(col),
-                                )
-                                .frame(false),
-                            );
-                            if resp.clicked() && d.line > 0 {
-                                jump_line = Some(d.line - 1);
-                            }
-                        }
-                        if let Some(target_ln) = jump_line {
-                            self.cursor_line = target_ln;
-                            self.scroll_editor_to_line = Some(target_ln);
-                        }
-                    });
             });
 
-        // 3. Left CPU Register & Flag Inspector Sidebar
+        // 4. Main Workbench (`outer_split`, `workspace_pane`, and `center_split` — ALL 3 freely resizable!)
         let mut panel_actions = PanelActions::default();
-        if self.prefs.show_side_inspector {
-            egui::SidePanel::left("zt47_left_cpu_sidebar")
-                .resizable(true)
-                .default_width(232.0)
-                .width_range(205.0..=340.0)
-                .frame(
-                    egui::Frame::NONE
-                        .fill(palette.panel_bg)
-                        .inner_margin(egui::Margin::symmetric(8, 6))
-                        .stroke(Stroke::new(1.0_f32, palette.border)),
-                )
-                .show(ctx, |ui| {
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(palette.panel_bg))
+            .show(ctx, |ui| {
+                let wb_rect = ui.available_rect_before_wrap();
+                let split_thick = 7.0_f32;
+                let total_w = wb_rect.width().max(480.0);
+                let total_h = wb_rect.height().max(260.0);
+
+                // Compute horizontal column rects: [Left Sidebar] |split1| [Center Box] |split2| [Right Inspector]
+                let (left_rect_opt, split1_opt, rem_left_x, rem_w) = if self.prefs.show_side_inspector {
+                    let max_left = (total_w - 420.0).max(160.0);
+                    self.prefs.left_sidebar_width =
+                        self.prefs.left_sidebar_width.clamp(155.0, max_left);
+                    let lw = self.prefs.left_sidebar_width;
+                    let l_rect = Rect::from_min_size(wb_rect.min, Vec2::new(lw, total_h));
+                    let s1_rect = Rect::from_min_size(
+                        Pos2::new(wb_rect.left() + lw, wb_rect.top()),
+                        Vec2::new(split_thick, total_h),
+                    );
+                    let rx = wb_rect.left() + lw + split_thick;
+                    let rw = (wb_rect.right() - rx).max(320.0);
+                    (Some(l_rect), Some(s1_rect), rx, rw)
+                } else {
+                    (None, None, wb_rect.left(), total_w)
+                };
+
+                let max_right = (rem_w - 220.0 - split_thick).max(200.0);
+                self.prefs.right_inspector_width =
+                    self.prefs.right_inspector_width.clamp(200.0, max_right);
+                let right_w = self.prefs.right_inspector_width;
+                let center_w = (rem_w - right_w - split_thick).max(180.0);
+
+                let center_rect = Rect::from_min_size(
+                    Pos2::new(rem_left_x, wb_rect.top()),
+                    Vec2::new(center_w, total_h),
+                );
+                let split2_rect = Rect::from_min_size(
+                    Pos2::new(center_rect.right(), wb_rect.top()),
+                    Vec2::new(split_thick, total_h),
+                );
+                let right_rect = Rect::from_min_size(
+                    Pos2::new(split2_rect.right(), wb_rect.top()),
+                    Vec2::new(right_w, total_h),
+                );
+
+                // --- A. Render Left Registers / Flags / Utilities Sidebar ---
+                if let Some(l_rect) = left_rect_opt {
+                    let inner_l = l_rect.shrink2(Vec2::new(8.0, 6.0));
+                    let mut left_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(inner_l)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
+                    left_ui.set_clip_rect(l_rect);
+                    let status_word = match self.sim_state {
+                        SimState::Idle => {
+                            if self.cpu.halted {
+                                "Halted"
+                            } else {
+                                "Ready"
+                            }
+                        }
+                        SimState::Paused => "Paused",
+                        SimState::Running => "Running",
+                    };
                     show_cpu_inspector(
-                        ui,
+                        &mut left_ui,
                         &mut self.cpu,
+                        self.program.is_some(),
+                        status_word,
                         &palette,
                         pc_pulse_active,
                         self.sim_state == SimState::Running,
+                        self.sim_state == SimState::Paused,
                         &mut self.quick_poke,
                         &mut panel_actions,
                     );
-                });
-        }
-
-        // 4. Right 7-Tab Virtualized Memory / I/O / Vars / Stack / Keypad / Trace / Disassembly Inspector
-        egui::SidePanel::right("zt47_right_tabs_panel")
-            .resizable(true)
-            .default_width(430.0)
-            .width_range(330.0..=760.0)
-            .frame(
-                egui::Frame::NONE
-                    .fill(palette.panel_bg)
-                    .inner_margin(egui::Margin::symmetric(8, 6))
-                    .stroke(Stroke::new(1.0_f32, palette.border)),
-            )
-            .show(ctx, |ui| {
-                show_inspector_tabs(
-                    ui,
-                    &mut self.active_tab,
-                    &mut self.cpu,
-                    self.program.as_ref(),
-                    &palette,
-                    self.sim_state == SimState::Running,
-                    &mut self.mem_view,
-                    &mut self.io_view,
-                    &mut self.keypad_state,
-                    &mut self.selected_trace_seq,
-                    &mut panel_actions,
-                );
-            });
-
-        // Apply cross-panel actions emitted by CPU Inspector or Tabs
-        if let Some(addr) = panel_actions.open_bulk_memory_modal {
-            self.bulk_modal.addr_input = format!("{:04X}h", addr);
-            self.bulk_modal.open = true;
-        }
-        if panel_actions.open_watchpoints_modal {
-            self.watchpoints_modal.open = true;
-        }
-        if let Some(addr) = panel_actions.jump_to_memory_addr {
-            self.active_tab = InspectorTab::Memory;
-            self.mem_view.focus_address(addr);
-        }
-        if let Some(ins_line) = panel_actions.insert_keypad_line {
-            if self.sim_state != SimState::Running {
-                let prev = self.source.clone();
-                let target_char = line_to_char_index(&self.source, self.cursor_line + 1);
-                let byte_off = char_index_to_byte_offset(&self.source, target_char);
-                let mut insertion = ins_line;
-                if byte_off == self.source.len() && !self.source.ends_with('\n') {
-                    insertion = format!("\n{}", insertion);
-                } else {
-                    insertion.push('\n');
                 }
-                self.source.insert_str(byte_off, &insertion);
-                self.record_undo_snapshot(prev, self.cursor_char_idx);
-                self.dirty = true;
-                self.cursor_line += 1;
-            }
-        }
 
-        // 5. Center 8085 Source Editor Panel
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(palette.panel_bg)
-                    .inner_margin(egui::Margin::symmetric(6, 6)),
-            )
-            .show(ctx, |ui| {
-                // Optional Find / Go-to-Line bar
-                if self.show_find_bar {
-                    egui::Frame::NONE
-                        .fill(palette.card_bg)
-                        .stroke(Stroke::new(1.0_f32, palette.border))
-                        .corner_radius(egui::CornerRadius::same(5))
-                        .inner_margin(egui::Margin::symmetric(8, 4))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label("Find:");
-                                let f_resp = ui.add(
-                                    egui::TextEdit::singleline(&mut self.find_query)
-                                        .desired_width(150.0),
-                                );
-                                if (ui.button("Next").clicked()
-                                    || (f_resp.lost_focus()
-                                        && ui.input(|i| i.key_pressed(Key::Enter))))
-                                    && !self.find_query.is_empty()
-                                {
-                                    let needle = self.find_query.to_ascii_lowercase();
-                                    let lines: Vec<&str> = self.source.split('\n').collect();
-                                    let n = lines.len();
-                                    for offset in 1..=n {
-                                        let idx = (self.cursor_line + offset) % n;
-                                        if lines[idx].to_ascii_lowercase().contains(&needle) {
-                                            self.cursor_line = idx;
-                                            self.scroll_editor_to_line = Some(idx);
-                                            break;
+                // --- B. Interact with Splitter 1 (`outer_split`) ---
+                if let Some(s1_rect) = split1_opt {
+                    let (dx, stopped) = interact_paned_splitter(
+                        ui,
+                        s1_rect,
+                        "zt47_outer_split_drag",
+                        true,
+                        &palette,
+                    );
+                    if dx.abs() > 0.0 {
+                        self.prefs.left_sidebar_width =
+                            (self.prefs.left_sidebar_width + dx).clamp(155.0, (total_w - 420.0).max(160.0));
+                    }
+                    if stopped {
+                        self.prefs.save();
+                    }
+                }
+
+                // --- C. Render Center Box (`Load address` + `center_split` [Editor / Diagnostics]) ---
+                {
+                    let inner_c = center_rect.shrink2(Vec2::new(8.0, 6.0));
+                    let mut center_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(inner_c)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
+                    center_ui.set_clip_rect(center_rect);
+
+                    // 1. Top `Load address  [ 4200h ]` bar (exact match to `live_workbench.png`)
+                    center_ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(RichText::new("Load address").size(12.5));
+                        let load_valid = self.prefs.load_address_hex.trim().is_empty()
+                            || parse_hex_address(&self.prefs.load_address_hex).is_ok();
+                        let resp = ui.add_enabled(
+                            self.sim_state != SimState::Running,
+                            egui::TextEdit::singleline(&mut self.prefs.load_address_hex)
+                                .desired_width(86.0)
+                                .hint_text("4200h")
+                                .font(FontId::new(12.5, FontFamily::Monospace)),
+                        );
+                        if resp.changed() && load_valid {
+                            self.prefs.save();
+                        }
+                        if !load_valid {
+                            ui.label(RichText::new("!").strong().color(palette.error))
+                                .on_hover_text("Load address must be 0000h–FFFFh");
+                        }
+                    });
+                    center_ui.add_space(4.0);
+
+                    // Optional Find / Go-to-Line bar
+                    if self.show_find_bar {
+                        egui::Frame::NONE
+                            .fill(palette.card_bg)
+                            .stroke(Stroke::new(1.0_f32, palette.border))
+                            .corner_radius(CornerRadius::same(5))
+                            .inner_margin(egui::Margin::symmetric(8, 4))
+                            .show(&mut center_ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label("Find:");
+                                    let f_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut self.find_query)
+                                            .desired_width(140.0),
+                                    );
+                                    if (ui.button("Next").clicked()
+                                        || (f_resp.lost_focus()
+                                            && ui.input(|i| i.key_pressed(Key::Enter))))
+                                        && !self.find_query.is_empty()
+                                    {
+                                        let needle = self.find_query.to_ascii_lowercase();
+                                        let lines: Vec<&str> = self.source.split('\n').collect();
+                                        let n = lines.len();
+                                        for offset in 1..=n {
+                                            let idx = (self.cursor_line + offset) % n;
+                                            if lines[idx].to_ascii_lowercase().contains(&needle) {
+                                                self.cursor_line = idx;
+                                                let ch_idx =
+                                                    line_to_char_index(&self.source, idx);
+                                                self.cursor_char_idx = ch_idx;
+                                                self.vim.cursor = ch_idx;
+                                                self.pending_editor_cursor_sync = Some(ch_idx);
+                                                self.scroll_editor_to_line = Some(idx);
+                                                break;
+                                            }
                                         }
                                     }
-                                }
-                                ui.separator();
-                                ui.label("Go to Line:");
-                                let g_resp = ui.add(
-                                    egui::TextEdit::singleline(&mut self.goto_line_input)
-                                        .desired_width(60.0),
-                                );
-                                if ui.button("Jump").clicked()
-                                    || (g_resp.lost_focus()
-                                        && ui.input(|i| i.key_pressed(Key::Enter)))
-                                {
-                                    if let Ok(ln1) = self.goto_line_input.trim().parse::<usize>() {
-                                        let total = self.source.split('\n').count().max(1);
-                                        let target = ln1.saturating_sub(1).min(total - 1);
-                                        self.cursor_line = target;
-                                        self.scroll_editor_to_line = Some(target);
-                                    }
-                                }
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui.small_button("Close").clicked() {
-                                            self.show_find_bar = false;
+                                    ui.separator();
+                                    ui.label("Line:");
+                                    let g_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut self.goto_line_input)
+                                            .desired_width(54.0),
+                                    );
+                                    if ui.button("Jump").clicked()
+                                        || (g_resp.lost_focus()
+                                            && ui.input(|i| i.key_pressed(Key::Enter)))
+                                    {
+                                        if let Ok(ln1) =
+                                            self.goto_line_input.trim().parse::<usize>()
+                                        {
+                                            let total =
+                                                self.source.split('\n').count().max(1);
+                                            let target = ln1.saturating_sub(1).min(total - 1);
+                                            self.cursor_line = target;
+                                            let ch_idx =
+                                                line_to_char_index(&self.source, target);
+                                            self.cursor_char_idx = ch_idx;
+                                            self.vim.cursor = ch_idx;
+                                            self.pending_editor_cursor_sync = Some(ch_idx);
+                                            self.scroll_editor_to_line = Some(target);
                                         }
-                                    },
-                                );
+                                    }
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.small_button("Close").clicked() {
+                                                self.show_find_bar = false;
+                                            }
+                                        },
+                                    );
+                                });
                             });
-                        });
-                    ui.add_space(4.0);
-                }
+                        center_ui.add_space(4.0);
+                    }
 
-                let editor_id = egui::Id::new("zt47_main_asm_editor");
-                if let Some(sync_idx) = self.pending_editor_cursor_sync.take() {
-                    store_editor_cursor(ctx, editor_id, sync_idx);
-                }
-                if self.focus_editor_next_frame {
-                    self.focus_editor_next_frame = false;
-                    ctx.memory_mut(|m| m.request_focus(editor_id));
-                }
+                    // 2. Vertical Split (`center_split`): Top Editor | Horizontal Drag Handle | Bottom Diagnostics
+                    let rem_center = center_ui.available_rect_before_wrap();
+                    let vim_cmd_h = if self.prefs.vim_mode && self.vim.mode.is_command_bar() {
+                        32.0_f32
+                    } else {
+                        0.0_f32
+                    };
+                    let max_diag = (rem_center.height() - 120.0 - split_thick - vim_cmd_h).max(66.0);
+                    self.prefs.diagnostics_height =
+                        self.prefs.diagnostics_height.clamp(66.0, max_diag);
+                    let diag_h = self.prefs.diagnostics_height;
+                    let editor_h =
+                        (rem_center.height() - diag_h - split_thick - vim_cmd_h).max(90.0);
 
-                // Inline Vim Command (`:`) & Search (`/`, `?`) Bar anchored cleanly below the editor
-                if self.prefs.vim_mode && self.vim.mode.is_command_bar() {
-                    let before_cmd = self.source.clone();
-                    let before_cur = self.cursor_char_idx;
-                    egui::TopBottomPanel::bottom("zt47_vim_inline_cmd_bar")
-                        .frame(
-                            egui::Frame::NONE
-                                .fill(palette.card_bg)
-                                .stroke(Stroke::new(1.2_f32, palette.accent))
-                                .corner_radius(egui::CornerRadius::same(5))
-                                .inner_margin(egui::Margin::symmetric(8, 4)),
-                        )
-                        .show_inside(ui, |ui| {
-                            let prefix = match self.vim.mode {
-                                VimSubMode::Command => ":",
-                                VimSubMode::SearchForward => "/",
-                                VimSubMode::SearchBackward => "?",
-                                _ => ":",
-                            };
-                            let hint = if self.vim.mode == VimSubMode::Command {
-                                "w, q, wq, 42, %s/old/new/g, asm, run, dbg, bp, list, reset, novim"
-                            } else {
-                                "Search pattern (Enter = jump, Esc = cancel)"
-                            };
-                            ui.horizontal(|ui| {
+                    let editor_rect = Rect::from_min_size(
+                        rem_center.min,
+                        Vec2::new(rem_center.width(), editor_h),
+                    );
+                    let vim_bar_rect = Rect::from_min_size(
+                        Pos2::new(rem_center.left(), editor_rect.bottom()),
+                        Vec2::new(rem_center.width(), vim_cmd_h),
+                    );
+                    let split3_rect = Rect::from_min_size(
+                        Pos2::new(rem_center.left(), vim_bar_rect.bottom()),
+                        Vec2::new(rem_center.width(), split_thick),
+                    );
+                    let diag_rect = Rect::from_min_size(
+                        Pos2::new(rem_center.left(), split3_rect.bottom()),
+                        Vec2::new(rem_center.width(), diag_h),
+                    );
+
+                    let editor_id = egui::Id::new("zt47_main_asm_editor");
+                    if let Some(sync_idx) = self.pending_editor_cursor_sync.take() {
+                        store_editor_cursor(ctx, editor_id, sync_idx);
+                    }
+                    if self.focus_editor_next_frame {
+                        self.focus_editor_next_frame = false;
+                        ctx.memory_mut(|m| m.request_focus(editor_id));
+                    }
+
+                    // Render Source Editor inside `editor_rect`
+                    {
+                        let mut ed_ui = center_ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(editor_rect)
+                                .layout(egui::Layout::top_down(egui::Align::Min)),
+                        );
+                        ed_ui.set_clip_rect(editor_rect);
+
+                        let active_pc_line = if self.sim_state != SimState::Idle {
+                            self.program
+                                .as_ref()
+                                .and_then(|p| p.source_line_for_addr(self.cpu.reg.pc))
+                        } else {
+                            None
+                        };
+
+                        let before_edit = self.source.clone();
+                        let before_cursor = self.cursor_char_idx;
+                        let ed_out = show_assembly_editor(
+                            &mut ed_ui,
+                            editor_id,
+                            &mut self.source,
+                            self.prefs.font_size,
+                            self.sim_state != SimState::Idle,
+                            &palette,
+                            &self.breakpoints,
+                            active_pc_line,
+                            &self.diagnostics,
+                            &mut self.cursor_line,
+                            &mut self.scroll_editor_to_line,
+                            self.prefs.vim_mode,
+                            &mut self.vim,
+                        );
+
+                        self.cursor_col = ed_out.cursor_col;
+                        self.cursor_char_idx = ed_out.cursor_char_idx;
+
+                        if self.prefs.vim_mode {
+                            let mut vim_out = ed_out.vim_outcome;
+                            vim_out.text_changed |= ed_out.text_changed;
+                            self.apply_vim_step_outcome(
+                                ctx,
+                                vim_out,
+                                before_edit,
+                                before_cursor,
+                            );
+                        } else if ed_out.text_changed {
+                            self.record_undo_snapshot(before_edit, before_cursor);
+                            self.dirty = true;
+                        }
+                        if let Some(bp_ln) = ed_out.toggled_breakpoint_line {
+                            self.toggle_breakpoint_at(bp_ln);
+                        }
+                        if ed_out.zoom_delta.abs() > 0.0 {
+                            self.adjust_font_size(ed_out.zoom_delta);
+                        }
+                    }
+
+                    // Optional Inline Vim `:` / `/` / `?` Command Bar
+                    if vim_cmd_h > 0.0 {
+                        let before_cmd = self.source.clone();
+                        let before_cur = self.cursor_char_idx;
+                        let mut v_ui = center_ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(vim_bar_rect.shrink2(Vec2::new(0.0, 2.0)))
+                                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        );
+                        egui::Frame::NONE
+                            .fill(palette.card_bg)
+                            .stroke(Stroke::new(1.1_f32, palette.accent))
+                            .corner_radius(CornerRadius::same(4))
+                            .inner_margin(egui::Margin::symmetric(8, 3))
+                            .show(&mut v_ui, |ui| {
+                                let prefix = match self.vim.mode {
+                                    VimSubMode::Command => ":",
+                                    VimSubMode::SearchForward => "/",
+                                    VimSubMode::SearchBackward => "?",
+                                    _ => ":",
+                                };
+                                let hint = if self.vim.mode == VimSubMode::Command {
+                                    "w, q, wq, 42, %s/old/new/g, asm, run, dbg, bp, list, reset, novim"
+                                } else {
+                                    "Search pattern (Enter = jump, Esc = cancel)"
+                                };
                                 ui.label(
                                     RichText::new(prefix)
                                         .monospace()
                                         .strong()
-                                        .size(13.5)
+                                        .size(13.0)
                                         .color(palette.accent),
                                 );
-                                let cmd_id = egui::Id::new("zt47_vim_cmd_line_input");
                                 let resp = ui.add(
                                     egui::TextEdit::singleline(&mut self.vim.cmd_input)
-                                        .id(cmd_id)
+                                        .id(egui::Id::new("zt47_vim_cmd_line_input"))
                                         .frame(false)
-                                        .desired_width(ui.available_width() - 62.0)
-                                        .font(FontId::new(13.0, FontFamily::Monospace))
+                                        .desired_width((ui.available_width() - 50.0).max(80.0))
+                                        .font(FontId::new(12.5, FontFamily::Monospace))
                                         .hint_text(hint),
                                 );
                                 if self.focus_vim_cmd_next_frame {
@@ -2703,59 +3242,120 @@ impl eframe::App for Zt47StudioApp {
                                     self.focus_editor_next_frame = true;
                                 }
                             });
-                        });
-                    ui.add_space(3.0);
+                    }
+
+                    // Interact with Horizontal Splitter 3 (`center_split`)
+                    let (dy, stopped3) = interact_paned_splitter(
+                        &mut center_ui,
+                        split3_rect,
+                        "zt47_center_split_drag",
+                        false,
+                        &palette,
+                    );
+                    if dy.abs() > 0.0 {
+                        self.prefs.diagnostics_height =
+                            (self.prefs.diagnostics_height - dy).clamp(66.0, max_diag);
+                    }
+                    if stopped3 {
+                        self.prefs.save();
+                    }
+
+                    // Render Diagnostics Table inside `diag_rect`
+                    {
+                        let mut diag_ui = center_ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(diag_rect)
+                                .layout(egui::Layout::top_down(egui::Align::Min)),
+                        );
+                        diag_ui.set_clip_rect(diag_rect);
+                        self.render_diagnostics_pane(&mut diag_ui, &palette);
+                    }
                 }
 
-                let active_pc_line = if self.sim_state != SimState::Idle {
-                    self.program
-                        .as_ref()
-                        .and_then(|p| p.source_line_for_addr(self.cpu.reg.pc))
-                } else {
-                    None
-                };
-
-                let before_edit = self.source.clone();
-                let before_cursor = self.cursor_char_idx;
-                let ed_out = show_assembly_editor(
-                    ui,
-                    editor_id,
-                    &mut self.source,
-                    self.prefs.font_size,
-                    self.sim_state != SimState::Idle,
-                    &palette,
-                    &self.breakpoints,
-                    active_pc_line,
-                    &self.diagnostics,
-                    &mut self.cursor_line,
-                    &mut self.scroll_editor_to_line,
-                    self.prefs.vim_mode,
-                    &mut self.vim,
-                );
-
-                self.cursor_col = ed_out.cursor_col;
-                self.cursor_char_idx = ed_out.cursor_char_idx;
-
-                if self.prefs.vim_mode {
-                    let mut vim_out = ed_out.vim_outcome;
-                    vim_out.text_changed |= ed_out.text_changed;
-                    self.apply_vim_step_outcome(ctx, vim_out, before_edit, before_cursor);
-                } else if ed_out.text_changed {
-                    self.record_undo_snapshot(before_edit, before_cursor);
-                    self.dirty = true;
+                // --- D. Interact with Splitter 2 (`workspace_pane`) ---
+                {
+                    let (dx2, stopped2) = interact_paned_splitter(
+                        ui,
+                        split2_rect,
+                        "zt47_workspace_split_drag",
+                        true,
+                        &palette,
+                    );
+                    if dx2.abs() > 0.0 {
+                        self.prefs.right_inspector_width =
+                            (self.prefs.right_inspector_width - dx2).clamp(200.0, max_right);
+                    }
+                    if stopped2 {
+                        self.prefs.save();
+                    }
                 }
-                if let Some(bp_ln) = ed_out.toggled_breakpoint_line {
-                    self.toggle_breakpoint_at(bp_ln);
+
+                // --- E. Render Right Inspector (`Memory | Trace | I/O | More` + Table) ---
+                {
+                    let mut right_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(right_rect)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
+                    right_ui.set_clip_rect(right_rect);
+                    show_inspector_tabs(
+                        &mut right_ui,
+                        &mut self.active_tab,
+                        &mut self.cpu,
+                        self.program.as_ref(),
+                        &palette,
+                        self.sim_state == SimState::Running,
+                        &mut self.mem_view,
+                        &mut self.io_view,
+                        &mut self.keypad_state,
+                        &mut self.selected_trace_seq,
+                        &mut panel_actions,
+                    );
                 }
-                if ed_out.zoom_delta.abs() > 0.0 {
-                    self.adjust_font_size(ed_out.zoom_delta);
-                }
+
+                // Ensure parent UI advances past `wb_rect`
+                ui.allocate_rect(wb_rect, Sense::hover());
             });
 
-        // 6. Floating Modals
+        // Apply cross-panel actions
+        if let Some(addr) = panel_actions.open_bulk_memory_modal {
+            self.bulk_modal.addr_input = format!("{:04X}h", addr);
+            self.bulk_modal.open = true;
+        }
+        if panel_actions.open_watchpoints_modal {
+            self.watchpoints_modal.open = true;
+        }
+        if let Some(addr) = panel_actions.jump_to_memory_addr {
+            self.active_tab = InspectorTab::Memory;
+            self.mem_view.focus_address(addr);
+        }
+        if let Some(port) = panel_actions.jump_to_io_port {
+            self.active_tab = InspectorTab::IoPorts;
+            self.io_view.selected_port = port;
+            self.io_view.goto_input = format!("{:02X}h", port);
+            self.io_view.scroll_to_row = Some(port as usize);
+        }
+        if let Some(ins_line) = panel_actions.insert_keypad_line {
+            if self.sim_state != SimState::Running {
+                let prev = self.source.clone();
+                let target_char = line_to_char_index(&self.source, self.cursor_line + 1);
+                let byte_off = char_index_to_byte_offset(&self.source, target_char);
+                let mut insertion = ins_line;
+                if byte_off == self.source.len() && !self.source.ends_with('\n') {
+                    insertion = format!("\n{}", insertion);
+                } else {
+                    insertion.push('\n');
+                }
+                self.source.insert_str(byte_off, &insertion);
+                self.record_undo_snapshot(prev, self.cursor_char_idx);
+                self.dirty = true;
+                self.cursor_line += 1;
+            }
+        }
+
+        // Floating Modals
         self.render_modals(ctx, &palette);
 
-        // After the initial OpenGL shader compile frames complete, release one-time driver compiler pages
         if self.trimmed_startup_ws < 3 {
             self.trimmed_startup_ws += 1;
             if self.trimmed_startup_ws == 3 {
@@ -2802,8 +3402,8 @@ fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("ZT47-8085-Sim")
         .with_app_id("zt47-8085-sim")
-        .with_inner_size([1280.0, 780.0])
-        .with_min_inner_size([960.0, 580.0]);
+        .with_inner_size([1280.0, 740.0])
+        .with_min_inner_size([820.0, 520.0]);
 
     if let Some(icon) = load_window_icon() {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));

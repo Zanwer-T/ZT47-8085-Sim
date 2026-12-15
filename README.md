@@ -9,10 +9,10 @@
 [![Version](https://img.shields.io/badge/version-1.5.0-10b981?style=for-the-badge)](https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest)
 [![Engine](https://img.shields.io/badge/engine-100%25%20Pure%20Rust%20(Zero%20GTK)-059669?style=for-the-badge)](#performance--footprint-v150-pure-rust)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-047857?style=for-the-badge)](#cross-platform-installers)
-[![Themes](https://img.shields.io/badge/themes-17%20Built--In-065f46?style=for-the-badge)](#17-built-in-themes--titlebar-sync)
+[![Themes](https://img.shields.io/badge/themes-25%20Built--In-065f46?style=for-the-badge)](#25-built-in-themes--titlebar-sync)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-064e3b?style=for-the-badge)](COPYING)
 
-[**⬇ Download Installers**](https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest) · [**🌐 Live Website & Tour**](https://zanwer-t.github.io/ZT47-8085-Sim/) · [**📘 Interactive User Guide**](https://zanwer-t.github.io/ZT47-8085-Sim/userguide.htm) · [**🎨 Theme Matrix**](#17-built-in-themes--titlebar-sync) · [**⌨️ Keyboard Shortcuts**](#keyboard-shortcuts) · [**🛠 Build from Source**](#building-from-source)
+[**⬇ Download Installers**](https://github.com/Zanwer-T/ZT47-8085-Sim/releases/latest) · [**🌐 Live Website & Tour**](https://zanwer-t.github.io/ZT47-8085-Sim/) · [**📘 Interactive User Guide**](https://zanwer-t.github.io/ZT47-8085-Sim/userguide.htm) · [**🎨 Theme Matrix**](#25-built-in-themes--titlebar-sync) · [**⌨️ Keyboard Shortcuts**](#keyboard-shortcuts) · [**🛠 Build from Source**](#building-from-source)
 
 </div>
 
@@ -25,8 +25,8 @@
 - **Hardware-Accurate 246-Opcode Intel 8085 Engine (`#![forbid(unsafe_code)]`)** running at **59+ MIPS / 325 MHz** simulated 8085 clock speed with exact PSW flag bits (`S, Z, 0, AC, 0, P, 1, CY`), `RIM`/`SIM`, `DAA`, T-state cycle counter, `8 KB` O(1) memory watchpoint bitset, and a 160-step bounded `InstructionTrace` ring buffer.
 - **Two-Pass 8085 Macro Assembler & Disassembler (`#![forbid(unsafe_code)]`)** supporting `ORG`, `EQU`, `DB`, `DS`, `END`, `;@` automatic breakpoints, `+`/`-`/`$` arithmetic expressions, hex/binary/octal/decimal/ASCII literals, non-destructive cursor validation, live 24-row disassembly, and exportable machine-code listings.
 - **Zero-Allocation O(1) Virtualized 64 KB RAM & 256 I/O Views** rendering only the ~25 visible rows per frame directly from `[u8; 65536]` and `[u8; 256]` arrays, with inline hex/decimal cell editing and bulk `Hex` / `Decimal` / `UTF-8 Text` memory writer.
-- **17 Native Themes & OS Titlebar Sync** including `System`, `Light` & `Dark` (with dark-green `#165b37` selection & trace highlights), **`ZT47`** (deep web-emerald crystal glass, right after `Dark`), and **`High Contrast`** (pure `#000000` pitch-black with neon green `#39ff7a`), dynamically synced to Windows 11 DWM, macOS `NSWindow`, and Linux X11/Wayland titlebars.
-- **100% Pure-Rust Graphical Setup Wizard & Uninstaller** (`8.52 MB` self-contained installer embedding a `4.52 MB` standalone studio binary — zero external DLLs) plus the offline **Interactive HTML User Guide & Options Tour (`F1`)**.
+- **3-Way Resizable Workbench & 25 Native Themes** matching the classic C/GTK3 studio layout 1:1 (`Registers / Flags / Utilities` | `Load address + Source Editor + Diagnostics` | `Memory / Trace / I/O / More`), including `System`, `Light`, `Dark`, **`ZT47`** (default deep web-emerald crystal glass), **`High Contrast`** (`#000000` pitch-black + `#39ff7a` neon green), the **Top 10 Famous Themes**, and **10 Studio Presets**, dynamically synced to OS window titlebars.
+- **100% Pure-Rust Frameless Glassy Setup Wizard & Uninstaller** (`880×585` dark-emerald glass Setup Wizard + `560×340` glass Uninstaller embedding a standalone `ZT47-Simulator.exe` — zero external DLLs) plus the offline **Interactive HTML User Guide & Options Tour (`F1`)**.
 
 ---
 
@@ -111,18 +111,19 @@ chmod +x ZT47-8085-Sim-macOS-Installer.command
 
 ---
 
-## 17 Built-In Themes & Titlebar Sync
+## 25 Built-In Themes & Titlebar Sync
 
-Switch instantly under **`View → Theme`** (or open **`View → Theme → Theme Gallery…`** to filter and preview all **17 native themes**), with automatic OS window titlebar color synchronization:
+Switch instantly under **`View → Theme`** (or open **`View → Theme → All Themes in Settings…`** to search and preview all **25 native themes**), with automatic OS window titlebar color synchronization:
 
 | Order | Theme | Palette Highlights |
 | :---: | :--- | :--- |
 | **1** | **System** | Follows OS dark/light preference with dark-green `#165b37` selection & trace highlights |
 | **2** | **Light** | Clean neutral `#fcfdfd` / `#f1f3f5` surfaces with dark-green `#165b37` selection & `#cde8d8` trace |
 | **3** | **Dark** | Neutral `#14171a` / `#1e2226` charcoal surfaces with dark-green `#185c37` selection & `#164a2e` trace |
-| **4** | **ZT47** | Deep web-emerald crystal glass (`#04110b` editor, `#071b12` titlebar, `#0a2519` cards, `#34d399` accents) |
+| **4** | **ZT47** *(Default)* | Deep web-emerald crystal glass (`#04110b` editor, `#071b12` titlebar, `#0a2519` cards, `#34d399` accents) |
 | **5** | **High Contrast** | Pure pitch-black `#000000` canvas, cards & titlebar with neon green `#39ff7a` text & `#00e65c` highlights |
-| **6–17** | **Studio Presets** | *Midnight Blue*, *Amber Terminal*, *Solarized Light*, *Forest*, *Plum*, *Rosewood*, *Arctic*, *Coffee*, *Nordic Frost*, *Gruvbox Warm*, *Phosphor Green*, *Paper Sepia* |
+| **6–15** | **Top 10 Famous** | *One Dark Pro*, *Dracula*, *Tokyo Night*, *Catppuccin*, *GitHub Theme*, *Gruvbox*, *Nord*, *Monokai Pro*, *Solarized*, *Night Owl* |
+| **16–25** | **Studio Presets** | *Midnight Blue*, *Amber Terminal*, *Solarized Light*, *Forest*, *Plum*, *Rosewood*, *Arctic*, *Coffee*, *Phosphor Green*, *Paper Sepia* |
 
 ---
 
@@ -187,8 +188,8 @@ cargo build --release -p zt47-app --bin ZT47-Simulator
 ├── crates/
 │   ├── zt47-core/            # #![forbid(unsafe_code)] 246-opcode Intel 8085 CPU, 64 KB RAM, 8 KB watchpoints & 160-step trace
 │   ├── zt47-asm/             # #![forbid(unsafe_code)] Two-pass 8085 macro assembler, linker map, disassembler & listing engine
-│   ├── zt47-app/             # ZT47-Simulator native eframe/egui OpenGL studio, 17 themes & O(1) virtualized views
-│   └── zt47-installer/       # Pure-Rust Dark-Emerald 4-step Setup Wizard & Graphical Uninstaller
+│   ├── zt47-app/             # ZT47-Simulator native eframe/egui OpenGL studio, 25 themes, 3-way splitters & Vim mode
+│   └── zt47-installer/       # Pure-Rust Frameless Glassy 4-step Setup Wizard & Graphical Uninstaller
 ├── pixmaps/                  # ZT47 green IC chip vector (.svg), desktop (.png), Windows (.ico) & macOS (.icns) icons
 ├── doc/                      # Assembly reference, bundled .asm example programs & offline HTML User Guide
 ├── docs/                     # Dark-emerald GitHub Pages website & online Interactive Options Tour

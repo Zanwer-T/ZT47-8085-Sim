@@ -1,15 +1,30 @@
-use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
+use eframe::egui::{self, Color32, CornerRadius, Stroke, Vec2, Visuals};
 use serde::{Deserialize, Serialize};
 
-/// Exact 17 built-in studio themes in exact menu order.
+/// All 25 built-in themes from the C version (`src/gui-theme.c`):
+/// 5 Core + 10 Top Famous + 10 Studio presets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ThemeId {
-    #[default]
     System,
     Light,
     Dark,
+    #[default]
     ZT47,
     HighContrast,
+    // Top 10 Famous Themes (quick-switch in View -> Theme)
+    OneDarkPro,
+    Dracula,
+    TokyoNight,
+    Catppuccin,
+    GitHubTheme,
+    #[serde(alias = "GruvboxWarm")]
+    Gruvbox,
+    #[serde(alias = "NordicFrost")]
+    Nord,
+    MonokaiPro,
+    SolarizedDark,
+    NightOwl,
+    // 10 Studio Presets (accessible in All Themes in Settings...)
     MidnightBlue,
     AmberTerminal,
     SolarizedLight,
@@ -18,19 +33,48 @@ pub enum ThemeId {
     Rosewood,
     Arctic,
     Coffee,
-    NordicFrost,
-    GruvboxWarm,
     PhosphorGreen,
     PaperSepia,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 17] = [
+    pub const CORE_5: [ThemeId; 5] = [
         ThemeId::System,
         ThemeId::Light,
         ThemeId::Dark,
         ThemeId::ZT47,
         ThemeId::HighContrast,
+    ];
+
+    pub const TOP_10_FAMOUS: [ThemeId; 10] = [
+        ThemeId::OneDarkPro,
+        ThemeId::Dracula,
+        ThemeId::TokyoNight,
+        ThemeId::Catppuccin,
+        ThemeId::GitHubTheme,
+        ThemeId::Gruvbox,
+        ThemeId::Nord,
+        ThemeId::MonokaiPro,
+        ThemeId::SolarizedDark,
+        ThemeId::NightOwl,
+    ];
+
+    pub const ALL: [ThemeId; 25] = [
+        ThemeId::System,
+        ThemeId::Light,
+        ThemeId::Dark,
+        ThemeId::ZT47,
+        ThemeId::HighContrast,
+        ThemeId::OneDarkPro,
+        ThemeId::Dracula,
+        ThemeId::TokyoNight,
+        ThemeId::Catppuccin,
+        ThemeId::GitHubTheme,
+        ThemeId::Gruvbox,
+        ThemeId::Nord,
+        ThemeId::MonokaiPro,
+        ThemeId::SolarizedDark,
+        ThemeId::NightOwl,
         ThemeId::MidnightBlue,
         ThemeId::AmberTerminal,
         ThemeId::SolarizedLight,
@@ -39,8 +83,6 @@ impl ThemeId {
         ThemeId::Rosewood,
         ThemeId::Arctic,
         ThemeId::Coffee,
-        ThemeId::NordicFrost,
-        ThemeId::GruvboxWarm,
         ThemeId::PhosphorGreen,
         ThemeId::PaperSepia,
     ];
@@ -52,6 +94,16 @@ impl ThemeId {
             ThemeId::Dark => "Dark",
             ThemeId::ZT47 => "ZT47",
             ThemeId::HighContrast => "High Contrast",
+            ThemeId::OneDarkPro => "One Dark Pro",
+            ThemeId::Dracula => "Dracula",
+            ThemeId::TokyoNight => "Tokyo Night",
+            ThemeId::Catppuccin => "Catppuccin",
+            ThemeId::GitHubTheme => "GitHub Theme",
+            ThemeId::Gruvbox => "Gruvbox",
+            ThemeId::Nord => "Nord",
+            ThemeId::MonokaiPro => "Monokai Pro",
+            ThemeId::SolarizedDark => "Solarized",
+            ThemeId::NightOwl => "Night Owl",
             ThemeId::MidnightBlue => "Midnight Blue",
             ThemeId::AmberTerminal => "Amber Terminal",
             ThemeId::SolarizedLight => "Solarized Light",
@@ -60,10 +112,29 @@ impl ThemeId {
             ThemeId::Rosewood => "Rosewood",
             ThemeId::Arctic => "Arctic",
             ThemeId::Coffee => "Coffee",
-            ThemeId::NordicFrost => "Nordic Frost",
-            ThemeId::GruvboxWarm => "Gruvbox Warm",
             ThemeId::PhosphorGreen => "Phosphor Green",
             ThemeId::PaperSepia => "Paper Sepia",
+        }
+    }
+
+    pub const fn category(self) -> &'static str {
+        match self {
+            ThemeId::System
+            | ThemeId::Light
+            | ThemeId::Dark
+            | ThemeId::ZT47
+            | ThemeId::HighContrast => "Core",
+            ThemeId::OneDarkPro
+            | ThemeId::Dracula
+            | ThemeId::TokyoNight
+            | ThemeId::Catppuccin
+            | ThemeId::GitHubTheme
+            | ThemeId::Gruvbox
+            | ThemeId::Nord
+            | ThemeId::MonokaiPro
+            | ThemeId::SolarizedDark
+            | ThemeId::NightOwl => "Top 10 Famous",
+            _ => "Studio",
         }
     }
 }
@@ -74,6 +145,7 @@ pub struct ThemePalette {
     pub panel_bg: Color32,
     pub editor_bg: Color32,
     pub card_bg: Color32,
+    pub pair_card_bg: Color32,
     pub gutter_bg: Color32,
     pub gutter_fg: Color32,
     pub fg: Color32,
@@ -116,7 +188,7 @@ const fn rgb(hex: u32) -> Color32 {
 }
 
 #[inline]
-fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
+pub fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
     let inv = 1.0 - t;
     Color32::from_rgb(
         (a.r() as f32 * inv + b.r() as f32 * t) as u8,
@@ -137,12 +209,13 @@ impl ThemeId {
                     ThemeId::Light.palette(false)
                 }
             }
-            // 2. Light — Clean neutral base surfaces with dark-green #165b37 selection & #cde8d8 trace highlights
+            // Light — Clean neutral base surfaces with dark-green #165b37 selection & #cde8d8 trace
             ThemeId::Light => ThemePalette {
                 is_dark: false,
                 panel_bg: rgb(0xf1f3f5),
                 editor_bg: rgb(0xfcfdfd),
                 card_bg: rgb(0xffffff),
+                pair_card_bg: rgb(0xf6f8fa),
                 gutter_bg: rgb(0xf1f3f5),
                 gutter_fg: rgb(0x5c666d),
                 fg: rgb(0x1b2226),
@@ -163,19 +236,20 @@ impl ThemeId {
                 syntax_directive: rgb(0x0f6b58),
                 syntax_register: rgb(0x1b4f72),
                 syntax_number: rgb(0x8a3b12),
-                syntax_label: rgb(0x6c2878),
+                syntax_label: rgb(0x0d5c33),
                 syntax_comment: rgb(0x6b767e),
                 syntax_auto_bp: rgb(0xb02330),
                 caption_bg: 0xf1f3f5,
                 caption_fg: 0x1b2226,
                 caption_border: 0xb8c0c7,
             },
-            // 3. Dark — Neutral charcoal surfaces with dark-green #185c37 selection & #164a2e trace highlights
+            // Dark — Neutral charcoal surfaces with dark-green #185c37 selection & #164a2e trace
             ThemeId::Dark => ThemePalette {
                 is_dark: true,
                 panel_bg: rgb(0x1e2226),
                 editor_bg: rgb(0x14171a),
                 card_bg: rgb(0x181c20),
+                pair_card_bg: rgb(0x1b1f24),
                 gutter_bg: rgb(0x1b1f23),
                 gutter_fg: rgb(0x8d969e),
                 fg: rgb(0xe8ecee),
@@ -190,36 +264,37 @@ impl ThemeId {
                 changed_fg: rgb(0xecfdf3),
                 mem_used_bg: rgb(0x182c21),
                 mem_used_fg: rgb(0xe8ecee),
-                error: rgb(0xff858f),
+                error: rgb(0xff9aa2),
                 warning: rgb(0xfbbf24),
                 syntax_mnemonic: rgb(0x4ade80),
                 syntax_directive: rgb(0x34d399),
-                syntax_register: rgb(0x7dd3fc),
+                syntax_register: rgb(0xe8ecee),
                 syntax_number: rgb(0xfbbf24),
-                syntax_label: rgb(0xc4b5fd),
+                syntax_label: rgb(0xe8ecee),
                 syntax_comment: rgb(0x77828c),
                 syntax_auto_bp: rgb(0xfb7185),
                 caption_bg: 0x1e2226,
                 caption_fg: 0xe8ecee,
                 caption_border: 0x3a4046,
             },
-            // 4. ZT47 — Deep Web-Emerald Crystal Glass (immediately after Dark)
+            // ZT47 — Exact signature Deep Web-Emerald Crystal Glass from `live_workbench.png` & `src/gui-theme.c`
             ThemeId::ZT47 => ThemePalette {
                 is_dark: true,
                 panel_bg: rgb(0x071b12),
                 editor_bg: rgb(0x04110b),
-                card_bg: rgb(0x0a2519),
+                card_bg: rgb(0x0b2a1c),
+                pair_card_bg: rgb(0x082116),
                 gutter_bg: rgb(0x061810),
-                gutter_fg: rgb(0x52a882),
+                gutter_fg: rgb(0x8bbba2),
                 fg: rgb(0xecfdf5),
-                muted_fg: rgb(0x86cfa9),
-                border: rgb(0x1c593b),
+                muted_fg: rgb(0x7ab898),
+                border: rgb(0x1f5f3f),
                 accent: rgb(0x34d399),
                 selection_bg: rgb(0x165b37),
                 selection_fg: rgb(0xffffff),
                 trace_bg: rgb(0x145334),
                 trace_fg: rgb(0xecfdf5),
-                changed_bg: rgb(0x12482d),
+                changed_bg: rgb(0x145334),
                 changed_fg: rgb(0xecfdf5),
                 mem_used_bg: rgb(0x0d3020),
                 mem_used_fg: rgb(0xa7f3d0),
@@ -227,21 +302,22 @@ impl ThemeId {
                 warning: rgb(0xfcd34d),
                 syntax_mnemonic: rgb(0x34d399),
                 syntax_directive: rgb(0x6ee7b7),
-                syntax_register: rgb(0xa7f3d0),
-                syntax_number: rgb(0xfcd34d),
-                syntax_label: rgb(0x5eead4),
-                syntax_comment: rgb(0x4a8f6f),
+                syntax_register: rgb(0xecfdf5),
+                syntax_number: rgb(0xa7f3d0),
+                syntax_label: rgb(0xecfdf5),
+                syntax_comment: rgb(0x699e84),
                 syntax_auto_bp: rgb(0xfda4af),
                 caption_bg: 0x071b12,
                 caption_fg: 0xecfdf5,
                 caption_border: 0x1c593b,
             },
-            // 5. High Contrast — Pure Pitch-Black #000000 with Neon Green #39ff7a/#00ff66
+            // High Contrast — Pure Pitch-Black #000000 with Neon Green #39ff7a/#00ff66
             ThemeId::HighContrast => ThemePalette {
                 is_dark: true,
                 panel_bg: rgb(0x000000),
                 editor_bg: rgb(0x000000),
                 card_bg: rgb(0x000000),
+                pair_card_bg: rgb(0x000000),
                 gutter_bg: rgb(0x000000),
                 gutter_fg: rgb(0x00c853),
                 fg: rgb(0x39ff7a),
@@ -269,65 +345,87 @@ impl ThemeId {
                 caption_fg: 0x00ff66,
                 caption_border: 0x00c853,
             },
-            // 6. Midnight Blue
+            // --- Top 10 Famous Themes (exact hex match to `src/gui-theme.c`) ---
+            ThemeId::OneDarkPro => make_studio_palette(
+                true, 0x21252b, 0x282c34, 0x2c313c, 0x21252b, 0x5c6370, 0xabb2bf, 0x3e4451,
+                0x61afef, 0x528bff, 0xffffff, 0x323846, 0xe5ecf7, 0x2c313c, 0xe06c75,
+            ),
+            ThemeId::Dracula => make_studio_palette(
+                true, 0x21222c, 0x282a36, 0x343746, 0x21222c, 0x6272a4, 0xf8f8f2, 0x44475a,
+                0xbd93f9, 0xbd93f9, 0x21222c, 0x44475a, 0xf8f8f2, 0x343746, 0xff5555,
+            ),
+            ThemeId::TokyoNight => make_studio_palette(
+                true, 0x16161e, 0x1a1b26, 0x24283b, 0x16161e, 0x565f89, 0xc0caf5, 0x2f3549,
+                0x7aa2f7, 0x3d59a1, 0xffffff, 0x283457, 0xc0caf5, 0x24283b, 0xf7768e,
+            ),
+            ThemeId::Catppuccin => make_studio_palette(
+                true, 0x181825, 0x1e1e2e, 0x2a2b3d, 0x181825, 0x6c7086, 0xcdd6f4, 0x45475a,
+                0xcba6f7, 0x89b4fa, 0x181825, 0x313244, 0xcdd6f4, 0x2a2b3d, 0xf38ba8,
+            ),
+            ThemeId::GitHubTheme => make_studio_palette(
+                true, 0x0d1117, 0x0d1117, 0x161b22, 0x0d1117, 0x6e7681, 0xe6edf3, 0x30363d,
+                0x58a6ff, 0x1f6feb, 0xffffff, 0x1c3c6b, 0xe6edf3, 0x161b22, 0xff7b72,
+            ),
+            ThemeId::Gruvbox => make_studio_palette(
+                true, 0x282828, 0x1d2021, 0x212324, 0x282828, 0xbdae93, 0xebdbb2, 0x665c54,
+                0xfabd2f, 0x665c54, 0xfff8e3, 0x504945, 0xfbf1c7, 0x32302f, 0xfb4934,
+            ),
+            ThemeId::Nord => make_studio_palette(
+                true, 0x283040, 0x1e2430, 0x212836, 0x283040, 0xa5b4cb, 0xeceff4, 0x596b88,
+                0x88c0d0, 0x3b5b8c, 0xffffff, 0x334d66, 0xeff8ff, 0x2f3b4f, 0xff9ea8,
+            ),
+            ThemeId::MonokaiPro => make_studio_palette(
+                true, 0x221f22, 0x2d2a2e, 0x383539, 0x221f22, 0x727072, 0xfcfcfa, 0x5b595c,
+                0xffd866, 0xffd866, 0x221f22, 0x49464b, 0xfcfcfa, 0x383539, 0xff6188,
+            ),
+            ThemeId::SolarizedDark => make_studio_palette(
+                true, 0x00212b, 0x002b36, 0x073642, 0x00212b, 0x586e75, 0x93a1a1, 0x1b4b59,
+                0x268bd2, 0x268bd2, 0xfdf6e3, 0x073642, 0xfdf6e3, 0x073642, 0xdc322f,
+            ),
+            ThemeId::NightOwl => make_studio_palette(
+                true, 0x01111d, 0x011627, 0x0b253a, 0x01111d, 0x4b6479, 0xd6deeb, 0x1d3b53,
+                0x82aaff, 0x1d3b53, 0xffffff, 0x1d3b53, 0xd6deeb, 0x0b253a, 0xef5350,
+            ),
+            // --- 10 Studio Presets (exact hex match to `src/gui-theme.c`) ---
             ThemeId::MidnightBlue => make_studio_palette(
                 true, 0x1b2940, 0x121c2f, 0x142035, 0x1b2940, 0xa9bcd7, 0xeaf1ff, 0x58708f,
                 0x9dd0ff, 0x255387, 0xffffff, 0x284d72, 0xf0f8ff, 0x253951, 0xffb2be,
             ),
-            // 7. Amber Terminal
             ThemeId::AmberTerminal => make_studio_palette(
                 true, 0x2c2110, 0x19160f, 0x20190f, 0x2c2110, 0xd0ad72, 0xffe1a0, 0x946d37,
                 0xffd176, 0x674518, 0xfff4d6, 0x553815, 0xfff1c4, 0x352a18, 0xffb1ab,
             ),
-            // 8. Solarized Light
             ThemeId::SolarizedLight => make_studio_palette(
                 false, 0xeee8d5, 0xfdf6e3, 0xfdf8ea, 0xeee8d5, 0x4b666a, 0x324c56, 0x7a8a85,
                 0x155775, 0x185d7b, 0xffffff, 0xd5e7df, 0x17433e, 0xebe7d5, 0xa62931,
             ),
-            // 9. Forest
             ThemeId::Forest => make_studio_palette(
-                true, 0x203027, 0x141f18, 0x17241c, 0x203027, 0xa5c3ae, 0xe6f2e8, 0x597966,
-                0xa8dea9, 0x2d5e3f, 0xffffff, 0x3a5441, 0xedfbe7, 0x26382d, 0xffa8a8,
+                true, 0x203027, 0x141f18, 0x17241c, 0x203027, 0xa7beac, 0xe6f2e8, 0x597966,
+                0xa8dea9, 0x376246, 0xffffff, 0x3a5441, 0xedfbe7, 0x2b3e31, 0xffb4ab,
             ),
-            // 10. Plum
             ThemeId::Plum => make_studio_palette(
-                true, 0x31243d, 0x21182a, 0x291e34, 0x31243d, 0xbca6cf, 0xf4eafa, 0x805f90,
-                0xe3baff, 0x5e3b7a, 0xffffff, 0x54345f, 0xffeaff, 0x382947, 0xff9eb5,
+                true, 0x31243d, 0x211829, 0x261b30, 0x31243d, 0xbeabd0, 0xf4eafa, 0x805f90,
+                0xe3baff, 0x645080, 0xffffff, 0x54345f, 0xffeaff, 0x3e2f48, 0xffb4be,
             ),
-            // 11. Rosewood
             ThemeId::Rosewood => make_studio_palette(
-                false, 0xf3e0dc, 0xfcf4f2, 0xf7e8e5, 0xf3e0dc, 0x7d5860, 0x4a2e37, 0x9f6972,
-                0x833449, 0x833449, 0xffffff, 0xecd1cc, 0x642239, 0xf0dcd8, 0xb01e35,
+                false, 0xf3e0dc, 0xfff2ef, 0xfff6f4, 0xf3e0dc, 0x73505b, 0x4a2e37, 0x9f6972,
+                0x833449, 0x873d53, 0xffffff, 0xecd1cc, 0x642239, 0xf5e4df, 0xa62338,
             ),
-            // 12. Arctic
             ThemeId::Arctic => make_studio_palette(
-                false, 0xdfedf5, 0xf4f9fc, 0xeaf3f8, 0xdfedf5, 0x52718a, 0x1f3b52, 0x6d8eaa,
-                0x18587d, 0x18587d, 0xffffff, 0xc4e1ee, 0x193b4f, 0xdcebf4, 0xb02330,
+                false, 0xdfedf5, 0xf4fbff, 0xf8fcff, 0xdfedf5, 0x486478, 0x1f3b52, 0x6d8eaa,
+                0x18587d, 0x266084, 0xffffff, 0xc4e1ee, 0x193b4f, 0xe4f0f8, 0x982735,
             ),
-            // 13. Coffee
             ThemeId::Coffee => make_studio_palette(
-                true, 0x342725, 0x231a18, 0x2b201e, 0x342725, 0xc4aba4, 0xf7ede4, 0x917168,
-                0xf3b99d, 0x6b473d, 0xffffff, 0x633f35, 0xfff2e8, 0x3c2d2a, 0xffa3a3,
+                true, 0x342725, 0x241b1a, 0x2a201e, 0x342725, 0xc6aba1, 0xf7ede4, 0x917168,
+                0xf3b99d, 0x735044, 0xfff5ee, 0x633f35, 0xfff2e8, 0x463631, 0xffb7b4,
             ),
-            // 14. Nordic Frost
-            ThemeId::NordicFrost => make_studio_palette(
-                true, 0x283040, 0x1e2430, 0x212836, 0x283040, 0xa5b4cb, 0xeceff4, 0x596b88,
-                0x88c0d0, 0x3b5b8c, 0xffffff, 0x334d66, 0xeff8ff, 0x2f3b4f, 0xff9ea8,
-            ),
-            // 15. Gruvbox Warm
-            ThemeId::GruvboxWarm => make_studio_palette(
-                true, 0x282828, 0x1d2021, 0x212324, 0x282828, 0xbdae93, 0xebdbb2, 0x665c54,
-                0xfabd2f, 0x665c54, 0xfff8e3, 0x504945, 0xfbf1c7, 0x32302f, 0xfb4934,
-            ),
-            // 16. Phosphor Green
             ThemeId::PhosphorGreen => make_studio_palette(
-                true, 0x132419, 0x0b160f, 0x102016, 0x132419, 0x5fa876, 0x9ef7b2, 0x3a754d,
-                0x6dff9e, 0x1e5c35, 0xeaffef, 0x204a30, 0xe4ffea, 0x163320, 0xff8585,
+                true, 0x132419, 0x0c1610, 0x0f1c14, 0x132419, 0x74c989, 0x9ef7b2, 0x3a754d,
+                0x6dff9e, 0x23693c, 0xf2fff5, 0x204a30, 0xe4ffea, 0x183222, 0xff9c9c,
             ),
-            // 17. Paper Sepia
             ThemeId::PaperSepia => make_studio_palette(
-                false, 0xefe7d6, 0xf8f2e4, 0xf2ead9, 0xefe7d6, 0x6e5f4d, 0x2c241b, 0x9c896d,
-                0x8a3b12, 0x795548, 0xffffff, 0xe8d6b9, 0x23190f, 0xe9dfc9, 0xa62323,
+                false, 0xefe7d6, 0xfbf7ef, 0xfdfaf4, 0xefe7d6, 0x5f5140, 0x2c241b, 0x9c896d,
+                0x8a3b12, 0x7d4620, 0xffffff, 0xe8d6b9, 0x23190f, 0xeee3ce, 0x9e211b,
             ),
         }
     }
@@ -353,12 +451,14 @@ fn make_studio_palette(
 ) -> ThemePalette {
     let fg = rgb(fg_hex);
     let panel = rgb(panel_hex);
+    let card = rgb(card_hex);
     let accent = rgb(accent_hex);
     ThemePalette {
         is_dark,
         panel_bg: panel,
         editor_bg: rgb(editor_hex),
-        card_bg: rgb(card_hex),
+        card_bg: card,
+        pair_card_bg: blend(card, panel, 0.55),
         gutter_bg: rgb(gutter_bg_hex),
         gutter_fg: rgb(gutter_fg_hex),
         fg,
@@ -377,21 +477,13 @@ fn make_studio_palette(
         warning: if is_dark { rgb(0xfbbf24) } else { rgb(0x9a5b00) },
         syntax_mnemonic: accent,
         syntax_directive: blend(accent, fg, 0.25),
-        syntax_register: if is_dark {
-            blend(fg, rgb(0x7dd3fc), 0.55)
-        } else {
-            blend(fg, rgb(0x0b5394), 0.65)
-        },
+        syntax_register: fg,
         syntax_number: if is_dark {
             blend(fg, rgb(0xfbbf24), 0.65)
         } else {
             blend(fg, rgb(0x9c4221), 0.70)
         },
-        syntax_label: if is_dark {
-            blend(accent, rgb(0xc4b5fd), 0.45)
-        } else {
-            blend(accent, rgb(0x6b21a8), 0.55)
-        },
+        syntax_label: fg,
         syntax_comment: rgb(gutter_fg_hex),
         syntax_auto_bp: rgb(err_hex),
         caption_bg: panel_hex,
@@ -401,6 +493,10 @@ fn make_studio_palette(
 }
 
 pub fn apply_palette_to_egui(ctx: &egui::Context, p: &ThemePalette) {
+    let mut style = (*ctx.style()).clone();
+    style.spacing.button_padding = Vec2::new(10.0, 4.5);
+    style.spacing.item_spacing = Vec2::new(6.0, 5.0);
+
     let mut v = if p.is_dark {
         Visuals::dark()
     } else {
@@ -421,27 +517,26 @@ pub fn apply_palette_to_egui(ctx: &egui::Context, p: &ThemePalette) {
     v.selection.stroke = Stroke::new(1.0_f32, p.selection_fg);
 
     v.window_stroke = Stroke::new(1.0_f32, p.border);
-    v.window_corner_radius = CornerRadius::same(8);
+    v.window_corner_radius = CornerRadius::same(7);
     v.menu_corner_radius = CornerRadius::same(6);
 
-    v.widgets.noninteractive.bg_fill = p.card_bg;
+    // Match C GTK CSS: `button { background-color: @az47_panel; border: 1px solid @az47_border; border-radius: 5px; }`
+    v.widgets.noninteractive.bg_fill = p.panel_bg;
     v.widgets.noninteractive.weak_bg_fill = p.panel_bg;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.fg);
     v.widgets.noninteractive.corner_radius = CornerRadius::same(5);
 
-    let inactive_fill = blend(p.card_bg, p.panel_bg, 0.25);
-    v.widgets.inactive.bg_fill = inactive_fill;
-    v.widgets.inactive.weak_bg_fill = inactive_fill;
+    v.widgets.inactive.bg_fill = p.panel_bg;
+    v.widgets.inactive.weak_bg_fill = p.panel_bg;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.fg);
     v.widgets.inactive.corner_radius = CornerRadius::same(5);
 
-    let hover_fill = blend(p.card_bg, p.accent, 0.16);
-    v.widgets.hovered.bg_fill = hover_fill;
-    v.widgets.hovered.weak_bg_fill = hover_fill;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, p.accent);
-    v.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, p.fg);
+    v.widgets.hovered.bg_fill = p.changed_bg;
+    v.widgets.hovered.weak_bg_fill = p.changed_bg;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.1_f32, p.accent);
+    v.widgets.hovered.fg_stroke = Stroke::new(1.1_f32, p.changed_fg);
     v.widgets.hovered.corner_radius = CornerRadius::same(5);
 
     v.widgets.active.bg_fill = p.selection_bg;
@@ -450,13 +545,14 @@ pub fn apply_palette_to_egui(ctx: &egui::Context, p: &ThemePalette) {
     v.widgets.active.fg_stroke = Stroke::new(1.2_f32, p.selection_fg);
     v.widgets.active.corner_radius = CornerRadius::same(5);
 
-    v.widgets.open.bg_fill = hover_fill;
-    v.widgets.open.weak_bg_fill = hover_fill;
+    v.widgets.open.bg_fill = p.changed_bg;
+    v.widgets.open.weak_bg_fill = p.changed_bg;
     v.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.accent);
-    v.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.fg);
+    v.widgets.open.fg_stroke = Stroke::new(1.0_f32, p.changed_fg);
     v.widgets.open.corner_radius = CornerRadius::same(5);
 
-    ctx.set_visuals(v);
+    style.visuals = v;
+    ctx.set_style(style);
 }
 
 #[cfg(test)]
@@ -464,29 +560,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn verify_exact_17_themes_order_and_contrast_palettes() {
-        assert_eq!(ThemeId::ALL.len(), 17);
+    fn verify_exact_25_themes_order_and_contrast_palettes() {
+        assert_eq!(ThemeId::ALL.len(), 25);
         assert_eq!(ThemeId::ALL[0], ThemeId::System);
         assert_eq!(ThemeId::ALL[1], ThemeId::Light);
         assert_eq!(ThemeId::ALL[2], ThemeId::Dark);
         assert_eq!(ThemeId::ALL[3], ThemeId::ZT47);
         assert_eq!(ThemeId::ALL[4], ThemeId::HighContrast);
-        assert_eq!(ThemeId::ALL[16], ThemeId::PaperSepia);
+        assert_eq!(ThemeId::ALL[24], ThemeId::PaperSepia);
 
-        // Light must be neutral light base with dark-green #165b37 selection
         let light = ThemeId::Light.palette(false);
         assert!(!light.is_dark);
         assert_eq!(light.editor_bg, Color32::from_rgb(0xfc, 0xfd, 0xfd));
         assert_eq!(light.selection_bg, Color32::from_rgb(0x16, 0x5b, 0x37));
 
-        // ZT47 must have deep web-emerald crystal palette
         let zt47 = ThemeId::ZT47.palette(true);
         assert!(zt47.is_dark);
         assert_eq!(zt47.editor_bg, Color32::from_rgb(0x04, 0x11, 0x0b));
         assert_eq!(zt47.panel_bg, Color32::from_rgb(0x07, 0x1b, 0x12));
         assert_eq!(zt47.accent, Color32::from_rgb(0x34, 0xd3, 0x99));
 
-        // High Contrast must be pure pitch-black #000000 with neon green #39ff7a / #00ff66
         let hc = ThemeId::HighContrast.palette(true);
         assert!(hc.is_dark);
         assert_eq!(hc.panel_bg, Color32::BLACK);
