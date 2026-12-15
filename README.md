@@ -136,7 +136,14 @@ Switch instantly under **`View → Theme`** (or open **`View → Theme → Theme
 | **Step In** | `F5` | **View Assembler Listing** | `Ctrl + L` |
 | **Step Over (`CALL`)** | `F6` | **Reset All CPU / Memory State** | `Ctrl + R` |
 | **Step Out** | `F7` | **Zoom Editor Font Size** | `Ctrl + Scroll` / `Ctrl + +` / `Ctrl + -` |
-| **Stop Debug / Execution** | `Shift + F5` | **Interactive HTML User Guide** | `F1` |
+| **Stop Debug / Execution** | `Shift + F5` | **Toggle Vim Modal Editing** | `Alt + V` *(or 1-click toolbar pill / `:novim`)* |
+| **Find / Go to Line** | `Ctrl + F` / `Ctrl + G` | **Interactive HTML User Guide** | `F1` |
+
+### Built-In 1-Click Vim Mode (`Alt + V`)
+Turn Vim Mode **ON or OFF** anytime with a single click on the **`Vim: OFF` / `VIM: NORMAL`** badge in the toolbar or bottom status bar, via **`Edit → Vim Mode`**, by pressing **`Alt + V`**, or by running **`:novim`**:
+- **Modes & Cursors**: `NORMAL` (live block cursor), `INSERT`, `REPLACE` (`R` underline cursor), `VISUAL` (`v`), `V-LINE` (`V`), and `COMMAND` / `SEARCH` (`:`, `/`, `?`).
+- **Motions, Operators & 8085 Helpers**: Counts (`5j`, `2dd`), word/line/bracket motions (`hjkl`, `w/b/e`, `0/^/$`, `gg/G`, `f/t/;`, `%`, `{/}`), text objects (`ciw`, `di"`, `yi(`), **`gcc`** (`; ` 8085 comment toggle), **`gUU` / `~`** (uppercase mnemonics), `*` / `/` smartcase label search, `u` / `U` (`Ctrl+Y`) undo/redo, and `.` dot-repeat.
+- **8085 Ex (`:`) Commands**: `:w`, `:q`, `:wq`, `:<line>`, `:%s/old/new/g`, `:asm` (Assemble), `:run` (Execute), `:dbg` (Start Debug), `:bp` (Toggle Breakpoint), `:list` (Opcode Listing), `:reset`, and `:novim`.
 
 ---
 

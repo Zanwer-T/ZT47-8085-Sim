@@ -32,6 +32,7 @@ if (Test-Path -LiteralPath (Join-Path $ScoopGccDir 'gcc.exe')) {
             if (-not (Test-Path -LiteralPath $EhLib)) {
                 Copy-Item -Force -LiteralPath (Join-Path $LibGccDir.FullName 'libgcc.a') -Destination $EhLib
             }
+            $env:LIBRARY_PATH = $ShimDir
             $env:RUSTFLAGS = "-L native=$ShimDir"
         }
     }

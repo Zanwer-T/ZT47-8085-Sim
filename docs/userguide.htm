@@ -1124,8 +1124,9 @@
         <div class="chip-row">
           <span class="feature-chip">⚡ Two-Pass 8085 Assembler</span>
           <span class="feature-chip">🟢 Dark-Green Selection &amp; Trace Highlights</span>
+          <span class="feature-chip">⌨️ 1-Click Toggleable Vim Mode (Alt+V)</span>
           <span class="feature-chip">🔍 Live Bus &amp; Disassembly Inspector</span>
-          <span class="feature-chip">🎨 25 Built-In Themes (Quick Switch + Settings)</span>
+          <span class="feature-chip">🎨 17 Built-In Studio Themes</span>
         </div>
       </div>
       <div class="hero-logo-pedestal" title="ZT47-8085-Sim Emerald Crystal IC">
@@ -1418,6 +1419,7 @@
       <div class="key-card"><span class="key-desc">Run to Cursor</span><kbd>F4</kbd></div>
       <div class="key-card"><span class="key-desc">Toggle Breakpoint</span><kbd>Ctrl + B</kbd></div>
       <div class="key-card"><span class="key-desc">Hex Opcode Listing</span><kbd>Ctrl + L</kbd></div>
+      <div class="key-card"><span class="key-desc">Toggle Vim Mode</span><kbd>Alt + V</kbd></div>
       <div class="key-card"><span class="key-desc">Zoom Editor Font</span><kbd>Ctrl + Scroll</kbd></div>
       <div class="key-card"><span class="key-desc">Offline User Guide</span><kbd>F1</kbd></div>
     </section>
@@ -1601,10 +1603,14 @@ Ctrl+R -&gt; Stop &amp; reset registers/flags</div>
         <div class="tip-code">%LOCALAPPDATA%\az47-8085-sim\preferences.ini
 Stores: Theme, Editor Font &amp; Keybindings</div>
       </article>
+      <article class="tip-card" data-cat="ui">
+        <div class="tip-head"><span class="tip-badge">Modal Editing</span></div>
+        <h3>1-Click Toggleable Vim Mode (Alt + V)</h3>
+        <p>Click the <strong>Vim: OFF / VIM: NORMAL</strong> pill on the toolbar or status bar, toggle <strong>Edit → Vim Mode</strong>, or press <strong><code>Alt + V</code></strong> anytime to switch Vim Mode ON or OFF instantly. Includes Normal block cursor, Insert, Visual, V-Line, Replace, text objects (<code>ciw</code>, <code>dd</code>, <code>yy</code>), <code>gcc</code> 8085 <code>;</code> comment toggling, <code>/</code> &amp; <code>*</code> label search, dot-repeat (<code>.</code>), and Ex commands.</p>
+        <div class="tip-code">Alt + V or :novim  -&gt; Toggle Vim ON / OFF
+:w :q :42 :%s/a/b/g :asm :run :dbg :bp</div>
+      </article>
     </section>
-
-    <!-- ===================================================================
-         INTEL 8085 ASSEMBLY QUICK GUIDELINES, DIRECTIVES & IDIOMS
          =================================================================== -->
     <div class="section-head" id="asm-rules">
       <div>

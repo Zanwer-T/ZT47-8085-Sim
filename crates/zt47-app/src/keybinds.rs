@@ -27,11 +27,12 @@ pub enum Action {
     FindGoto,
     ZoomIn,
     ZoomOut,
+    ToggleVimMode,
     UserGuide,
 }
 
 impl Action {
-    pub const ALL: [Action; 21] = [
+    pub const ALL: [Action; 22] = [
         Action::Execute,
         Action::StartDebug,
         Action::ResetAll,
@@ -46,6 +47,7 @@ impl Action {
         Action::Watchpoints,
         Action::ShowListing,
         Action::FindGoto,
+        Action::ToggleVimMode,
         Action::ZoomIn,
         Action::ZoomOut,
         Action::UserGuide,
@@ -77,6 +79,7 @@ impl Action {
             Action::FindGoto => "Find / Go to Line",
             Action::ZoomIn => "Increase Editor Font",
             Action::ZoomOut => "Decrease Editor Font",
+            Action::ToggleVimMode => "Toggle Vim Mode",
             Action::UserGuide => "Interactive HTML User Guide",
         }
     }
@@ -108,6 +111,12 @@ impl Action {
             Action::FindGoto => KeyChord::ctrl(Key::F),
             Action::ZoomIn => KeyChord::ctrl(Key::Plus),
             Action::ZoomOut => KeyChord::ctrl(Key::Minus),
+            Action::ToggleVimMode => KeyChord {
+                key: Key::V,
+                ctrl: false,
+                shift: false,
+                alt: true,
+            },
             Action::UserGuide => KeyChord::bare(Key::F1),
         }
     }
@@ -201,6 +210,8 @@ pub struct AppPreferences {
     pub font_size: f32,
     pub load_address_hex: String,
     pub show_side_inspector: bool,
+    #[serde(default)]
+    pub vim_mode: bool,
     pub recent_files: Vec<String>,
     pub custom_keybinds: HashMap<Action, KeyChord>,
 }
@@ -212,6 +223,7 @@ impl Default for AppPreferences {
             font_size: 14.5,
             load_address_hex: "4200h".to_string(),
             show_side_inspector: true,
+            vim_mode: false,
             recent_files: Vec::new(),
             custom_keybinds: HashMap::new(),
         }

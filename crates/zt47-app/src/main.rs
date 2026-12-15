@@ -5,9 +5,13 @@ mod keybinds;
 mod panels;
 mod platform;
 mod themes;
+mod vim;
 
-use crate::editor::{char_index_to_byte_offset, line_to_char_index, show_assembly_editor};
+use crate::editor::{
+    char_index_to_byte_offset, line_to_char_index, show_assembly_editor, store_editor_cursor,
+};
 use crate::keybinds::{Action, AppPreferences, KeyChord};
+use crate::vim::{VimHostCommand, VimState, VimStepOutcome, VimSubMode};
 use crate::panels::{
     show_cpu_inspector, show_inspector_tabs, InspectorTab, IoViewState, KeypadState,
     MemoryViewState, PanelActions, QuickPokeState,
@@ -117,11 +121,18 @@ struct Zt47StudioApp {
     current_file: Option<PathBuf>,
     example_title: Option<String>,
     dirty: bool,
-    undo_stack: Vec<String>,
-    redo_stack: Vec<String>,
+    undo_stack: Vec<(String, usize)>,
+    redo_stack: Vec<(String, usize)>,
     cursor_line: usize,
+    cursor_col: usize,
+    cursor_char_idx: usize,
     scroll_editor_to_line: Option<usize>,
     breakpoints: BTreeSet<usize>,
+    vim: VimState,
+    vim_insert_coalescing: bool,
+    pending_editor_cursor_sync: Option<usize>,
+    focus_editor_next_frame: bool,
+    focus_vim_cmd_next_frame: bool,
 
     // Find / Go to Line bar
     show_find_bar: bool,
@@ -191,8 +202,15 @@ impl Zt47StudioApp {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             cursor_line: 10,
+            cursor_col: 0,
+            cursor_char_idx: 0,
             scroll_editor_to_line: None,
             breakpoints: BTreeSet::new(),
+            vim: VimState::new(),
+            vim_insert_coalescing: false,
+            pending_editor_cursor_sync: None,
+            focus_editor_next_frame: false,
+            focus_vim_cmd_next_frame: false,
             show_find_bar: false,
             find_query: String::new(),
             goto_line_input: String::new(),
@@ -248,10 +266,10 @@ impl Zt47StudioApp {
         }
     }
 
-    fn record_undo_snapshot(&mut self, prev: String) {
-        if self.undo_stack.last() != Some(&prev) {
-            self.undo_stack.push(prev);
-            if self.undo_stack.len() > 100 {
+    fn record_undo_snapshot(&mut self, prev: String, prev_cursor: usize) {
+        if self.undo_stack.last().map(|(s, _)| s) != Some(&prev) {
+            self.undo_stack.push((prev, prev_cursor));
+            if self.undo_stack.len() > 120 {
                 self.undo_stack.remove(0);
             }
         }
@@ -262,10 +280,18 @@ impl Zt47StudioApp {
         if self.sim_state == SimState::Running {
             return;
         }
-        if let Some(prev) = self.undo_stack.pop() {
+        self.vim_insert_coalescing = false;
+        if let Some((prev, prev_cursor)) = self.undo_stack.pop() {
+            let cur_cursor = self.cursor_char_idx;
             let cur = std::mem::replace(&mut self.source, prev);
-            self.redo_stack.push(cur);
+            self.redo_stack.push((cur, cur_cursor));
             self.dirty = true;
+            self.cursor_char_idx = prev_cursor.min(self.source.chars().count());
+            self.vim.cursor = self.cursor_char_idx;
+            if self.prefs.vim_mode {
+                self.vim.reset_to_normal(&self.source);
+            }
+            self.pending_editor_cursor_sync = Some(self.vim.cursor);
         }
     }
 
@@ -273,10 +299,160 @@ impl Zt47StudioApp {
         if self.sim_state == SimState::Running {
             return;
         }
-        if let Some(next) = self.redo_stack.pop() {
+        self.vim_insert_coalescing = false;
+        if let Some((next, next_cursor)) = self.redo_stack.pop() {
+            let cur_cursor = self.cursor_char_idx;
             let cur = std::mem::replace(&mut self.source, next);
-            self.undo_stack.push(cur);
+            self.undo_stack.push((cur, cur_cursor));
             self.dirty = true;
+            self.cursor_char_idx = next_cursor.min(self.source.chars().count());
+            self.vim.cursor = self.cursor_char_idx;
+            if self.prefs.vim_mode {
+                self.vim.reset_to_normal(&self.source);
+            }
+            self.pending_editor_cursor_sync = Some(self.vim.cursor);
+        }
+    }
+
+    fn set_vim_mode(&mut self, enable: bool) {
+        if self.prefs.vim_mode == enable {
+            return;
+        }
+        self.prefs.vim_mode = enable;
+        self.prefs.save();
+        self.vim_insert_coalescing = false;
+        self.focus_vim_cmd_next_frame = false;
+        self.focus_editor_next_frame = true;
+
+        if enable {
+            self.vim.cursor = self.cursor_char_idx;
+            self.vim.reset_to_normal(&self.source);
+            self.vim.status_msg = "Vim Mode ON (Esc=Normal, i=Insert, v=Visual, :novim or Alt+V=Off)".to_string();
+            self.pending_editor_cursor_sync = Some(self.vim.cursor);
+            self.diagnostics = vec![Diagnostic {
+                line: 0,
+                level: DiagLevel::Info,
+                message: "Vim Mode enabled (NORMAL) — Click the VIM button, press Alt+V, or run :novim anytime to turn it off.".to_string(),
+            }];
+        } else {
+            self.vim.mode = VimSubMode::Normal;
+            self.vim.cmd_input.clear();
+            self.vim.status_msg.clear();
+            self.pending_editor_cursor_sync = Some(self.cursor_char_idx);
+            self.diagnostics = vec![Diagnostic {
+                line: 0,
+                level: DiagLevel::Info,
+                message: "Vim Mode disabled — Standard modeless editor active (click Vim: OFF or press Alt+V to re-enable).".to_string(),
+            }];
+        }
+    }
+
+    fn apply_vim_step_outcome(&mut self, ctx: &egui::Context, outcome: VimStepOutcome, before_edit: String, before_cursor: usize) {
+        if outcome.start_insert_coalesce {
+            if !self.vim_insert_coalescing {
+                self.record_undo_snapshot(before_edit.clone(), before_cursor);
+                self.vim_insert_coalescing = true;
+            }
+            self.dirty |= outcome.text_changed;
+        } else if outcome.text_changed {
+            if !self.vim_insert_coalescing {
+                self.record_undo_snapshot(before_edit, before_cursor);
+            }
+            self.dirty = true;
+        }
+
+        if outcome.finish_insert_coalesce {
+            self.vim_insert_coalescing = false;
+        }
+
+        if let Some(yanked) = outcome.clipboard_yank {
+            ctx.copy_text(yanked);
+        }
+
+        if let Some(target_ln) = outcome.scroll_to_line {
+            self.cursor_line = target_ln;
+            self.scroll_editor_to_line = Some(target_ln);
+        }
+
+        if self.vim.mode.is_command_bar() {
+            self.focus_vim_cmd_next_frame = true;
+        }
+
+        if let Some(cmd) = outcome.host_cmd {
+            match cmd {
+                VimHostCommand::Undo => self.do_undo(),
+                VimHostCommand::Redo => self.do_redo(),
+                VimHostCommand::Save(Some(explicit_path)) => {
+                    let dest = PathBuf::from(explicit_path);
+                    match write_atomic_file(&dest, self.source.as_bytes()) {
+                        Ok(()) => {
+                            self.current_file = Some(dest.clone());
+                            self.example_title = None;
+                            self.dirty = false;
+                            let disp = dest.to_string_lossy().to_string();
+                            self.prefs.push_recent_file(&disp);
+                            self.vim.status_msg = format!("\"{}\" written", disp);
+                        }
+                        Err(e) => {
+                            self.vim.status_msg = format!("Save error: {}", e);
+                        }
+                    }
+                }
+                VimHostCommand::Save(None) => {
+                    if self.save_file(false) {
+                        self.vim.status_msg = "Written".to_string();
+                    }
+                }
+                VimHostCommand::Quit { force, save_first } => {
+                    if save_first {
+                        if self.save_file(false) {
+                            self.allow_immediate_close = true;
+                        }
+                    } else if force {
+                        self.dirty = false;
+                        self.allow_immediate_close = true;
+                    } else {
+                        self.request_discard_or_run(PendingDiscardAction::QuitApp);
+                    }
+                }
+                VimHostCommand::NewFile => {
+                    self.request_discard_or_run(PendingDiscardAction::NewFile);
+                }
+                VimHostCommand::OpenDialog => {
+                    self.request_discard_or_run(PendingDiscardAction::OpenDialog);
+                }
+                VimHostCommand::Assemble => {
+                    self.assemble_only();
+                }
+                VimHostCommand::Execute => {
+                    self.start_execute();
+                }
+                VimHostCommand::StartDebug => {
+                    self.start_debug();
+                }
+                VimHostCommand::StopDebug => {
+                    self.stop_debug();
+                }
+                VimHostCommand::ToggleBreakpoint => {
+                    self.toggle_breakpoint_at(self.cursor_line);
+                }
+                VimHostCommand::ClearBreakpoints => {
+                    self.breakpoints.clear();
+                    self.vim.status_msg = "Cleared all breakpoints".to_string();
+                }
+                VimHostCommand::ShowListing => {
+                    self.show_assembler_listing();
+                }
+                VimHostCommand::ResetAll => {
+                    self.reset_all();
+                }
+                VimHostCommand::OpenHelp => {
+                    self.dispatch_action(Action::UserGuide);
+                }
+                VimHostCommand::DisableVimMode => {
+                    self.set_vim_mode(false);
+                }
+            }
         }
     }
 
@@ -322,6 +498,11 @@ impl Zt47StudioApp {
                 self.redo_stack.clear();
                 self.breakpoints.clear();
                 self.cursor_line = 10;
+                self.cursor_char_idx = line_to_char_index(&self.source, 10);
+                self.vim.cursor = self.cursor_char_idx;
+                self.vim.reset_to_normal(&self.source);
+                self.vim_insert_coalescing = false;
+                self.pending_editor_cursor_sync = Some(self.vim.cursor);
                 self.scroll_editor_to_line = Some(0);
                 self.diagnostics = vec![Diagnostic {
                     line: 0,
@@ -353,6 +534,11 @@ impl Zt47StudioApp {
                     self.redo_stack.clear();
                     self.breakpoints = extract_auto_breakpoints(&self.source).into_iter().collect();
                     self.cursor_line = 0;
+                    self.cursor_char_idx = 0;
+                    self.vim.cursor = 0;
+                    self.vim.reset_to_normal(&self.source);
+                    self.vim_insert_coalescing = false;
+                    self.pending_editor_cursor_sync = Some(0);
                     self.scroll_editor_to_line = Some(0);
                     let bp_note = if self.breakpoints.is_empty() {
                         String::new()
@@ -387,6 +573,11 @@ impl Zt47StudioApp {
                 self.redo_stack.clear();
                 self.breakpoints = extract_auto_breakpoints(&self.source).into_iter().collect();
                 self.cursor_line = 0;
+                self.cursor_char_idx = 0;
+                self.vim.cursor = 0;
+                self.vim.reset_to_normal(&self.source);
+                self.vim_insert_coalescing = false;
+                self.pending_editor_cursor_sync = Some(0);
                 self.scroll_editor_to_line = Some(0);
                 let display = path.to_string_lossy().to_string();
                 self.prefs.push_recent_file(&display);
@@ -933,6 +1124,9 @@ impl Zt47StudioApp {
             Action::ZoomOut => {
                 self.adjust_font_size(-1.0);
             }
+            Action::ToggleVimMode => {
+                self.set_vim_mode(!self.prefs.vim_mode);
+            }
             Action::UserGuide => {
                 if let Err(err) = open_offline_user_guide() {
                     self.diagnostics = vec![Diagnostic {
@@ -1065,19 +1259,46 @@ impl Zt47StudioApp {
                     self.prefs.save();
                 }
                 ui.separator();
+                let mut vim_checked = self.prefs.vim_mode;
+                let vim_shortcut = self.prefs.shortcut_label(Action::ToggleVimMode);
+                if ui
+                    .add(
+                        egui::Button::new(if vim_checked {
+                            "\u{2713} Vim Mode (ON)"
+                        } else {
+                            "   Vim Mode (OFF)"
+                        })
+                        .shortcut_text(vim_shortcut),
+                    )
+                    .clicked()
+                {
+                    vim_checked = !vim_checked;
+                    ui.close_menu();
+                    self.set_vim_mode(vim_checked);
+                }
                 if ui.button("Keybindings...").clicked() {
                     ui.close_menu();
                     self.show_keybinds_modal = true;
                 }
             });
 
-            // 3. View (with exact 17-theme submenu!)
+            // 3. View (with exact 17-theme submenu & Vim toggle!)
             ui.menu_button("View", |ui| {
                 if ui
                     .checkbox(&mut self.prefs.show_side_inspector, "Show CPU Inspector Sidebar")
                     .changed()
                 {
                     self.prefs.save();
+                }
+                let mut view_vim = self.prefs.vim_mode;
+                if ui
+                    .checkbox(
+                        &mut view_vim,
+                        format!("Vim Modal Editing ({})", self.prefs.shortcut_label(Action::ToggleVimMode)),
+                    )
+                    .changed()
+                {
+                    self.set_vim_mode(view_vim);
                 }
                 ui.separator();
                 ui.menu_button("Theme", |ui| {
@@ -1418,6 +1639,63 @@ impl Zt47StudioApp {
             if !load_valid {
                 ui.label(RichText::new("!").strong().color(palette.error))
                     .on_hover_text("Load address must be 0000h–FFFFh");
+            }
+
+            ui.separator();
+
+            // 1-Click Vim Mode Toggle Pill right on the main toolbar!
+            let vim_shortcut = self.prefs.shortcut_label(Action::ToggleVimMode);
+            if self.prefs.vim_mode {
+                let (fill_col, border_col, txt_col) = match self.vim.mode {
+                    VimSubMode::Normal => (palette.selection_bg, palette.accent, palette.selection_fg),
+                    VimSubMode::Insert => (palette.accent, palette.accent, egui::Color32::BLACK),
+                    VimSubMode::Visual | VimSubMode::VisualLine => {
+                        (palette.trace_bg, palette.accent, palette.fg)
+                    }
+                    VimSubMode::Replace => (palette.card_bg, palette.warning, palette.warning),
+                    VimSubMode::Command
+                    | VimSubMode::SearchForward
+                    | VimSubMode::SearchBackward => (palette.card_bg, palette.accent, palette.accent),
+                };
+                let pill = egui::Button::new(
+                    RichText::new(format!("VIM: {}", self.vim.mode.badge_label()))
+                        .monospace()
+                        .strong()
+                        .size(12.0)
+                        .color(txt_col),
+                )
+                .fill(fill_col)
+                .stroke(Stroke::new(1.2_f32, border_col));
+                if ui
+                    .add(pill)
+                    .on_hover_text(format!(
+                        "Vim Mode is ON ({})\nClick here, press {}, or type :novim to turn Vim Mode OFF.\n\nQuick Keys:\n• Normal: hjkl, w/b/e, 0/^/$, gg/G, f/t, %, *, /search, n/N\n• Edit: i/a/o/O, dd, ciw, yy/p, >>/<<, gcc (; comment), gUU, ~, .\n• Undo/Redo: u / U (or Ctrl+Y)\n• Ex (:): :w, :q, :42, :%s/old/new/g, :asm, :run, :dbg, :bp, :novim",
+                        self.vim.mode.badge_label(),
+                        vim_shortcut
+                    ))
+                    .clicked()
+                {
+                    self.set_vim_mode(false);
+                }
+            } else {
+                let off_btn = egui::Button::new(
+                    RichText::new("Vim: OFF")
+                        .monospace()
+                        .size(12.0)
+                        .color(palette.muted_fg),
+                )
+                .fill(palette.card_bg)
+                .stroke(Stroke::new(1.0_f32, palette.border));
+                if ui
+                    .add(off_btn)
+                    .on_hover_text(format!(
+                        "Click or press {} to turn Vim Mode ON\n(Normal, Insert, Visual, V-Line, /Search, gcc 8085 comments & :run/:asm/:dbg commands)",
+                        vim_shortcut
+                    ))
+                    .clicked()
+                {
+                    self.set_vim_mode(true);
+                }
             }
         });
     }
@@ -2091,10 +2369,49 @@ impl eframe::App for Zt47StudioApp {
                         .color(palette.muted_fg),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let vim_label = if self.prefs.vim_mode {
+                            format!("VIM: {}", self.vim.mode.badge_label())
+                        } else {
+                            "Vim: OFF".to_string()
+                        };
+                        let vim_col = if self.prefs.vim_mode {
+                            palette.accent
+                        } else {
+                            palette.muted_fg
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(vim_label)
+                                        .monospace()
+                                        .strong()
+                                        .size(11.0)
+                                        .color(vim_col),
+                                )
+                                .fill(palette.card_bg)
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    if self.prefs.vim_mode {
+                                        palette.accent
+                                    } else {
+                                        palette.border
+                                    },
+                                )),
+                            )
+                            .on_hover_text(format!(
+                                "Click or press {} to toggle Vim Mode ON / OFF",
+                                self.prefs.shortcut_label(Action::ToggleVimMode)
+                            ))
+                            .clicked()
+                        {
+                            self.set_vim_mode(!self.prefs.vim_mode);
+                        }
+
                         ui.label(
                             RichText::new(format!(
-                                "Line {}  |  Font {:.1} pt  |  Breakpoints: {}",
+                                "Ln {}, Col {}  |  Font {:.1} pt  |  BP: {}  ",
                                 self.cursor_line + 1,
+                                self.cursor_col + 1,
                                 self.prefs.font_size,
                                 self.breakpoints.len()
                             ))
@@ -2102,6 +2419,26 @@ impl eframe::App for Zt47StudioApp {
                             .size(11.0)
                             .color(palette.muted_fg),
                         );
+
+                        if self.prefs.vim_mode {
+                            let pending = self.vim.pending_display();
+                            if !pending.is_empty() {
+                                ui.label(
+                                    RichText::new(format!("[{}]  ", pending))
+                                        .monospace()
+                                        .strong()
+                                        .size(11.5)
+                                        .color(palette.warning),
+                                );
+                            } else if !self.vim.status_msg.is_empty() {
+                                ui.label(
+                                    RichText::new(format!("{}  ", self.vim.status_msg))
+                                        .monospace()
+                                        .size(11.0)
+                                        .color(palette.accent),
+                                );
+                            }
+                        }
                     });
                 });
                 egui::ScrollArea::vertical()
@@ -2215,7 +2552,7 @@ impl eframe::App for Zt47StudioApp {
                     insertion.push('\n');
                 }
                 self.source.insert_str(byte_off, &insertion);
-                self.record_undo_snapshot(prev);
+                self.record_undo_snapshot(prev, self.cursor_char_idx);
                 self.dirty = true;
                 self.cursor_line += 1;
             }
@@ -2290,6 +2627,86 @@ impl eframe::App for Zt47StudioApp {
                     ui.add_space(4.0);
                 }
 
+                let editor_id = egui::Id::new("zt47_main_asm_editor");
+                if let Some(sync_idx) = self.pending_editor_cursor_sync.take() {
+                    store_editor_cursor(ctx, editor_id, sync_idx);
+                }
+                if self.focus_editor_next_frame {
+                    self.focus_editor_next_frame = false;
+                    ctx.memory_mut(|m| m.request_focus(editor_id));
+                }
+
+                // Inline Vim Command (`:`) & Search (`/`, `?`) Bar anchored cleanly below the editor
+                if self.prefs.vim_mode && self.vim.mode.is_command_bar() {
+                    let before_cmd = self.source.clone();
+                    let before_cur = self.cursor_char_idx;
+                    egui::TopBottomPanel::bottom("zt47_vim_inline_cmd_bar")
+                        .frame(
+                            egui::Frame::NONE
+                                .fill(palette.card_bg)
+                                .stroke(Stroke::new(1.2_f32, palette.accent))
+                                .corner_radius(egui::CornerRadius::same(5))
+                                .inner_margin(egui::Margin::symmetric(8, 4)),
+                        )
+                        .show_inside(ui, |ui| {
+                            let prefix = match self.vim.mode {
+                                VimSubMode::Command => ":",
+                                VimSubMode::SearchForward => "/",
+                                VimSubMode::SearchBackward => "?",
+                                _ => ":",
+                            };
+                            let hint = if self.vim.mode == VimSubMode::Command {
+                                "w, q, wq, 42, %s/old/new/g, asm, run, dbg, bp, list, reset, novim"
+                            } else {
+                                "Search pattern (Enter = jump, Esc = cancel)"
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(prefix)
+                                        .monospace()
+                                        .strong()
+                                        .size(13.5)
+                                        .color(palette.accent),
+                                );
+                                let cmd_id = egui::Id::new("zt47_vim_cmd_line_input");
+                                let resp = ui.add(
+                                    egui::TextEdit::singleline(&mut self.vim.cmd_input)
+                                        .id(cmd_id)
+                                        .frame(false)
+                                        .desired_width(ui.available_width() - 62.0)
+                                        .font(FontId::new(13.0, FontFamily::Monospace))
+                                        .hint_text(hint),
+                                );
+                                if self.focus_vim_cmd_next_frame {
+                                    self.focus_vim_cmd_next_frame = false;
+                                    resp.request_focus();
+                                }
+                                let cancel_clicked = ui.small_button("Esc").clicked();
+                                let esc_pressed = ui.input_mut(|i| {
+                                    i.consume_key(Modifiers::NONE, Key::Escape)
+                                        || i.consume_key(Modifiers::CTRL, Key::OpenBracket)
+                                });
+                                let enter_pressed = ui.input(|i| i.key_pressed(Key::Enter));
+
+                                if cancel_clicked || esc_pressed {
+                                    let _ = self.vim.handle_escape(&self.source);
+                                    self.focus_editor_next_frame = true;
+                                } else if enter_pressed {
+                                    let cmd_out = self.vim.submit_command_bar(&mut self.source);
+                                    self.apply_vim_step_outcome(
+                                        ctx,
+                                        cmd_out,
+                                        before_cmd,
+                                        before_cur,
+                                    );
+                                    self.pending_editor_cursor_sync = Some(self.vim.cursor);
+                                    self.focus_editor_next_frame = true;
+                                }
+                            });
+                        });
+                    ui.add_space(3.0);
+                }
+
                 let active_pc_line = if self.sim_state != SimState::Idle {
                     self.program
                         .as_ref()
@@ -2299,9 +2716,10 @@ impl eframe::App for Zt47StudioApp {
                 };
 
                 let before_edit = self.source.clone();
+                let before_cursor = self.cursor_char_idx;
                 let ed_out = show_assembly_editor(
                     ui,
-                    egui::Id::new("zt47_main_asm_editor"),
+                    editor_id,
                     &mut self.source,
                     self.prefs.font_size,
                     self.sim_state != SimState::Idle,
@@ -2311,10 +2729,19 @@ impl eframe::App for Zt47StudioApp {
                     &self.diagnostics,
                     &mut self.cursor_line,
                     &mut self.scroll_editor_to_line,
+                    self.prefs.vim_mode,
+                    &mut self.vim,
                 );
 
-                if ed_out.text_changed {
-                    self.record_undo_snapshot(before_edit);
+                self.cursor_col = ed_out.cursor_col;
+                self.cursor_char_idx = ed_out.cursor_char_idx;
+
+                if self.prefs.vim_mode {
+                    let mut vim_out = ed_out.vim_outcome;
+                    vim_out.text_changed |= ed_out.text_changed;
+                    self.apply_vim_step_outcome(ctx, vim_out, before_edit, before_cursor);
+                } else if ed_out.text_changed {
+                    self.record_undo_snapshot(before_edit, before_cursor);
                     self.dirty = true;
                 }
                 if let Some(bp_ln) = ed_out.toggled_breakpoint_line {

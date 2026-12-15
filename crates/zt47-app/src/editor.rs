@@ -1,8 +1,11 @@
 use crate::themes::ThemePalette;
+use crate::vim::{
+    line_bounds, pos_to_line_col, VimHostCommand, VimState, VimStepOutcome, VimSubMode,
+};
 use eframe::egui::{
     self,
-    text::{LayoutJob, TextFormat},
-    Color32, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2,
+    text::{CCursor, CCursorRange, LayoutJob, TextFormat},
+    Color32, FontFamily, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, Ui, Vec2,
 };
 use std::collections::{BTreeSet, HashMap};
 use zt47_asm::{DiagLevel, Diagnostic};
@@ -15,6 +18,31 @@ pub struct EditorOutput {
     pub text_changed: bool,
     pub toggled_breakpoint_line: Option<usize>,
     pub zoom_delta: f32,
+    pub cursor_col: usize,
+    pub cursor_char_idx: usize,
+    pub vim_outcome: VimStepOutcome,
+}
+
+enum ExtractedVimEvent {
+    Escape,
+    Redo,
+    Text(String),
+    MotionKey(char, usize),
+}
+
+fn merge_vim_outcome(dst: &mut VimStepOutcome, step: VimStepOutcome) {
+    dst.text_changed |= step.text_changed;
+    dst.start_insert_coalesce |= step.start_insert_coalesce;
+    dst.finish_insert_coalesce |= step.finish_insert_coalesce;
+    if step.clipboard_yank.is_some() {
+        dst.clipboard_yank = step.clipboard_yank;
+    }
+    if step.scroll_to_line.is_some() {
+        dst.scroll_to_line = step.scroll_to_line;
+    }
+    if step.host_cmd.is_some() {
+        dst.host_cmd = step.host_cmd;
+    }
 }
 
 pub fn build_8085_layout_job(
@@ -162,20 +190,6 @@ fn is_numeric_token(w: &str) -> bool {
     false
 }
 
-/// Convert a character index in `source` into its 0-based line number.
-pub fn char_index_to_line(source: &str, char_idx: usize) -> usize {
-    let mut line = 0usize;
-    for (idx, ch) in source.chars().enumerate() {
-        if idx >= char_idx {
-            break;
-        }
-        if ch == '\n' {
-            line += 1;
-        }
-    }
-    line
-}
-
 /// Convert a 0-based line number into its starting character index in `source`.
 pub fn line_to_char_index(source: &str, target_line: usize) -> usize {
     if target_line == 0 {
@@ -193,13 +207,41 @@ pub fn line_to_char_index(source: &str, target_line: usize) -> usize {
     source.chars().count()
 }
 
-///Convert a character index into a UTF-8 byte offset.
+/// Convert a character index into a UTF-8 byte offset.
 pub fn char_index_to_byte_offset(source: &str, char_idx: usize) -> usize {
     source
         .char_indices()
         .nth(char_idx)
         .map(|(b, _)| b)
         .unwrap_or(source.len())
+}
+
+pub fn store_editor_cursor(ctx: &egui::Context, editor_id: egui::Id, char_idx: usize) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, editor_id).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(char_idx))));
+    state.store(ctx, editor_id);
+}
+
+fn store_vim_cursor_state(
+    ctx: &egui::Context,
+    editor_id: egui::Id,
+    source: &str,
+    vim: &VimState,
+) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, editor_id).unwrap_or_default();
+    if let Some((sel_anchor, sel_head)) = vim.visual_char_selection(source) {
+        state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(sel_anchor),
+            CCursor::new(sel_head),
+        )));
+    } else {
+        state
+            .cursor
+            .set_char_range(Some(CCursorRange::one(CCursor::new(vim.cursor))));
+    }
+    state.store(ctx, editor_id);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -215,9 +257,13 @@ pub fn show_assembly_editor(
     diagnostics: &[Diagnostic],
     cursor_line_out: &mut usize,
     scroll_to_line: &mut Option<usize>,
+    vim_enabled: bool,
+    vim: &mut VimState,
 ) -> EditorOutput {
     let mut zoom_delta = 0.0f32;
     let mut toggled_breakpoint_line = None;
+    let mut vim_outcome = VimStepOutcome::default();
+    let mut text_changed = false;
 
     // Handle Ctrl+Scroll wheel zoom when pointer is inside the editor area
     let editor_rect_est = ui.available_rect_before_wrap();
@@ -244,6 +290,225 @@ pub fn show_assembly_editor(
         }
     }
 
+    // Vim modal keyboard pre-processing (before `egui::TextEdit` sees raw events!)
+    let editor_focused = ui.memory(|m| m.has_focus(editor_id));
+    if vim_enabled && !read_only {
+        if let Some(state) = egui::text_edit::TextEditState::load(ui.ctx(), editor_id) {
+            if let Some(cr) = state.cursor.char_range() {
+                if matches!(vim.mode, VimSubMode::Insert | VimSubMode::Replace) {
+                    vim.cursor = cr.primary.index;
+                }
+            }
+        }
+
+        if editor_focused && !vim.mode.is_command_bar() {
+            match vim.mode {
+                VimSubMode::Insert => {
+                    let exited = ui.input_mut(|i| {
+                        let esc = i.consume_key(Modifiers::NONE, Key::Escape)
+                            || i.consume_key(Modifiers::CTRL, Key::OpenBracket);
+                        if esc {
+                            i.events.retain(|ev| !matches!(ev, egui::Event::Text(_)));
+                            true
+                        } else {
+                            for ev in &i.events {
+                                match ev {
+                                    egui::Event::Text(s) => vim.record_insert_text(s),
+                                    egui::Event::Key {
+                                        key: Key::Enter,
+                                        pressed: true,
+                                        modifiers,
+                                        ..
+                                    } if !modifiers.ctrl && !modifiers.alt => {
+                                        vim.record_insert_text("\n");
+                                    }
+                                    egui::Event::Key {
+                                        key: Key::Tab,
+                                        pressed: true,
+                                        modifiers,
+                                        ..
+                                    } if !modifiers.ctrl && !modifiers.alt => {
+                                        vim.record_insert_text("\t");
+                                    }
+                                    egui::Event::Key {
+                                        key: Key::Backspace,
+                                        pressed: true,
+                                        ..
+                                    } => {
+                                        vim.record_insert_backspace();
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            false
+                        }
+                    });
+                    if exited {
+                        let step = vim.exit_insert_to_normal(source);
+                        merge_vim_outcome(&mut vim_outcome, step);
+                        store_vim_cursor_state(ui.ctx(), editor_id, source, vim);
+                    }
+                }
+                VimSubMode::Replace => {
+                    let mut rep_chunks: Vec<String> = Vec::new();
+                    let mut backspaces = 0usize;
+                    let exited = ui.input_mut(|i| {
+                        let esc = i.consume_key(Modifiers::NONE, Key::Escape)
+                            || i.consume_key(Modifiers::CTRL, Key::OpenBracket);
+                        if esc {
+                            i.events.retain(|ev| !matches!(ev, egui::Event::Text(_)));
+                            return true;
+                        }
+                        i.events.retain(|ev| match ev {
+                            egui::Event::Text(s) => {
+                                rep_chunks.push(s.clone());
+                                false
+                            }
+                            egui::Event::Key {
+                                key: Key::Backspace,
+                                pressed: true,
+                                modifiers,
+                                ..
+                            } if !modifiers.ctrl && !modifiers.alt => {
+                                backspaces += 1;
+                                false
+                            }
+                            _ => true,
+                        });
+                        false
+                    });
+
+                    if exited {
+                        let step = vim.exit_insert_to_normal(source);
+                        merge_vim_outcome(&mut vim_outcome, step);
+                    } else {
+                        for chunk in rep_chunks {
+                            let step = vim.handle_replace_text(source, &chunk);
+                            text_changed |= step.text_changed;
+                            merge_vim_outcome(&mut vim_outcome, step);
+                        }
+                        if backspaces > 0 {
+                            let chars: Vec<char> = source.chars().collect();
+                            let bounds = line_bounds(&chars);
+                            let (ln, col) =
+                                pos_to_line_col(&bounds, vim.cursor.min(chars.len()));
+                            vim.cursor = bounds[ln].0 + col.saturating_sub(backspaces);
+                        }
+                    }
+                    store_vim_cursor_state(ui.ctx(), editor_id, source, vim);
+                }
+                VimSubMode::Normal | VimSubMode::Visual | VimSubMode::VisualLine => {
+                    let mut extracted: Vec<ExtractedVimEvent> = Vec::new();
+                    ui.input_mut(|i| {
+                        if i.consume_key(Modifiers::NONE, Key::Escape)
+                            || i.consume_key(Modifiers::CTRL, Key::OpenBracket)
+                        {
+                            extracted.push(ExtractedVimEvent::Escape);
+                        }
+                        if i.consume_key(Modifiers::CTRL, Key::Y)
+                            || i.consume_key(Modifiers::COMMAND, Key::Y)
+                        {
+                            extracted.push(ExtractedVimEvent::Redo);
+                        }
+
+                        i.events.retain(|ev| match ev {
+                            egui::Event::Text(s) => {
+                                extracted.push(ExtractedVimEvent::Text(s.clone()));
+                                false
+                            }
+                            egui::Event::Cut => false,
+                            egui::Event::Paste(_) => false,
+                            egui::Event::Copy => {
+                                if matches!(
+                                    vim.mode,
+                                    VimSubMode::Visual | VimSubMode::VisualLine
+                                ) {
+                                    extracted.push(ExtractedVimEvent::MotionKey('y', 1));
+                                }
+                                false
+                            }
+                            egui::Event::Key {
+                                key,
+                                pressed,
+                                modifiers,
+                                ..
+                            } if !modifiers.ctrl && !modifiers.command && !modifiers.alt => {
+                                let mapped = match key {
+                                    Key::ArrowLeft | Key::Backspace => Some(('h', 1)),
+                                    Key::ArrowDown => Some(('j', 1)),
+                                    Key::ArrowUp => Some(('k', 1)),
+                                    Key::ArrowRight => Some(('l', 1)),
+                                    Key::Home => Some(('0', 1)),
+                                    Key::End => Some(('$', 1)),
+                                    Key::Delete => Some(('x', 1)),
+                                    Key::Enter => Some(('+', 1)),
+                                    Key::PageUp => Some(('k', 16)),
+                                    Key::PageDown => Some(('j', 16)),
+                                    Key::Tab => Some(('\0', 0)),
+                                    _ => None,
+                                };
+                                if let Some((mch, reps)) = mapped {
+                                    if *pressed && reps > 0 && mch != '\0' {
+                                        extracted.push(ExtractedVimEvent::MotionKey(mch, reps));
+                                    }
+                                    false
+                                } else {
+                                    true
+                                }
+                            }
+                            _ => true,
+                        });
+                    });
+
+                    for item in extracted {
+                        match item {
+                            ExtractedVimEvent::Escape => {
+                                let step = vim.handle_escape(source);
+                                merge_vim_outcome(&mut vim_outcome, step);
+                            }
+                            ExtractedVimEvent::Redo => {
+                                vim_outcome.host_cmd = Some(VimHostCommand::Redo);
+                            }
+                            ExtractedVimEvent::Text(s) => {
+                                for ch in s.chars() {
+                                    let step = vim.handle_normal_or_visual_key(source, ch);
+                                    text_changed |= step.text_changed;
+                                    merge_vim_outcome(&mut vim_outcome, step);
+                                    if matches!(
+                                        vim.mode,
+                                        VimSubMode::Insert
+                                            | VimSubMode::Replace
+                                            | VimSubMode::Command
+                                            | VimSubMode::SearchForward
+                                            | VimSubMode::SearchBackward
+                                    ) {
+                                        break;
+                                    }
+                                }
+                            }
+                            ExtractedVimEvent::MotionKey(mch, reps) => {
+                                for _ in 0..reps {
+                                    let step = vim.handle_normal_or_visual_key(source, mch);
+                                    text_changed |= step.text_changed;
+                                    merge_vim_outcome(&mut vim_outcome, step);
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some(target_ln) = vim_outcome.scroll_to_line {
+                        *scroll_to_line = Some(target_ln);
+                    }
+                    store_vim_cursor_state(ui.ctx(), editor_id, source, vim);
+                }
+                VimSubMode::Command | VimSubMode::SearchForward | VimSubMode::SearchBackward => {}
+            }
+        } else if !vim.mode.is_command_bar() {
+            // Keep Visual selection / Normal cursor synced even when unfocused
+            store_vim_cursor_state(ui.ctx(), editor_id, source, vim);
+        }
+    }
+
     // Map 1-based line -> diagnostic for inline gutter markers & tooltips
     let mut line_diags: HashMap<usize, &Diagnostic> = HashMap::new();
     for d in diagnostics {
@@ -261,12 +526,16 @@ pub fn show_assembly_editor(
 
     let font_id = FontId::new(font_size, FontFamily::Monospace);
     let row_height = ui.fonts(|f| f.row_height(&font_id));
+    let glyph_width = ui
+        .fonts(|f| f.glyph_width(&font_id, 'M'))
+        .max(font_size * 0.56);
     let total_lines = source.split('\n').count().max(1);
     let gutter_digits = total_lines.to_string().len().max(3);
     let gutter_width = (gutter_digits as f32 * font_size * 0.62) + 34.0;
     let text_margin_y = 6.0f32;
 
-    let mut text_changed = false;
+    let mut cursor_col = 0usize;
+    let mut cursor_char_idx = vim.cursor;
 
     egui::Frame::NONE
         .fill(palette.editor_bg)
@@ -317,7 +586,8 @@ pub fn show_assembly_editor(
                             .min(total_lines);
 
                         for ln in first_vis..last_vis {
-                            let y_top = gutter_rect.top() + text_margin_y + (ln as f32) * row_height;
+                            let y_top =
+                                gutter_rect.top() + text_margin_y + (ln as f32) * row_height;
                             let row_rect = Rect::from_min_size(
                                 Pos2::new(gutter_rect.left(), y_top),
                                 Vec2::new(gutter_width - 2.0, row_height),
@@ -332,7 +602,8 @@ pub fn show_assembly_editor(
                             }
 
                             // Breakpoint dot (left slot)
-                            let dot_center = Pos2::new(gutter_rect.left() + 11.0, row_rect.center().y);
+                            let dot_center =
+                                Pos2::new(gutter_rect.left() + 11.0, row_rect.center().y);
                             if has_bp {
                                 painter.circle_filled(
                                     dot_center,
@@ -459,9 +730,95 @@ pub fn show_assembly_editor(
                     if out.response.changed() {
                         text_changed = true;
                     }
-                    if let Some(cursor_range) = out.cursor_range {
-                        let idx = cursor_range.primary.ccursor.index;
-                        *cursor_line_out = char_index_to_line(source, idx);
+
+                    // Sync mouse click / drag selection with Vim state seamlessly (`set mouse=a`)
+                    let pointer_used = out.response.clicked()
+                        || out.response.dragged()
+                        || out.response.drag_stopped();
+                    if vim_enabled && !read_only && pointer_used {
+                        if let Some(cr) = out.cursor_range {
+                            let prim = cr.primary.ccursor.index;
+                            let sec = cr.secondary.ccursor.index;
+                            if matches!(vim.mode, VimSubMode::Insert | VimSubMode::Replace) {
+                                vim.cursor = prim;
+                            } else if prim != sec {
+                                vim.mode = VimSubMode::Visual;
+                                vim.visual_anchor = sec;
+                                vim.cursor = if prim > sec {
+                                    prim.saturating_sub(1)
+                                } else {
+                                    prim
+                                };
+                            } else {
+                                vim.cursor = prim;
+                                vim.reset_to_normal(source);
+                                store_vim_cursor_state(ui.ctx(), editor_id, source, vim);
+                            }
+                        }
+                    }
+
+                    // Determine active cursor line, column, and char index
+                    let active_idx = if vim_enabled && !matches!(vim.mode, VimSubMode::Insert) {
+                        vim.cursor
+                    } else if let Some(cr) = out.cursor_range {
+                        let idx = cr.primary.ccursor.index;
+                        vim.cursor = idx;
+                        idx
+                    } else {
+                        vim.cursor
+                    };
+
+                    let chars: Vec<char> = source.chars().collect();
+                    let bounds = line_bounds(&chars);
+                    let (ln, col) = pos_to_line_col(&bounds, active_idx.min(chars.len()));
+                    *cursor_line_out = ln;
+                    cursor_col = col;
+                    cursor_char_idx = active_idx.min(chars.len());
+
+                    // Paint Vim Modal Block / Underline Cursor over the active glyph cell!
+                    if vim_enabled && !read_only && vim.mode != VimSubMode::Insert {
+                        let g_cursor = out
+                            .galley
+                            .from_ccursor(CCursor::new(cursor_char_idx));
+                        let local_rect = out.galley.pos_from_cursor(&g_cursor);
+                        let cell_min = out.galley_pos + local_rect.min.to_vec2();
+                        let cell_rect = Rect::from_min_size(
+                            cell_min,
+                            Vec2::new(glyph_width, local_rect.height().max(row_height)),
+                        );
+
+                        let painter = ui.painter();
+                        if vim.mode == VimSubMode::Replace {
+                            let bar = Rect::from_min_max(
+                                Pos2::new(cell_rect.left(), cell_rect.bottom() - 2.5),
+                                cell_rect.max,
+                            );
+                            painter.rect_filled(bar, 1.0, palette.warning);
+                        } else {
+                            let has_focus = out.response.has_focus();
+                            if has_focus {
+                                let fill = Color32::from_rgba_unmultiplied(
+                                    palette.accent.r(),
+                                    palette.accent.g(),
+                                    palette.accent.b(),
+                                    96,
+                                );
+                                painter.rect_filled(cell_rect, 1.5, fill);
+                                painter.rect_stroke(
+                                    cell_rect,
+                                    1.5,
+                                    Stroke::new(1.3_f32, palette.accent),
+                                    egui::StrokeKind::Inside,
+                                );
+                            } else {
+                                painter.rect_stroke(
+                                    cell_rect,
+                                    1.5,
+                                    Stroke::new(1.1_f32, palette.accent),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+                        }
                     }
                 });
             });
@@ -471,5 +828,8 @@ pub fn show_assembly_editor(
         text_changed,
         toggled_breakpoint_line,
         zoom_delta,
+        cursor_col,
+        cursor_char_idx,
+        vim_outcome,
     }
 }
