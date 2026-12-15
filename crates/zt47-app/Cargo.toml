@@ -1,0 +1,24 @@
+[package]
+name = "zt47-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ZT47-8085-Sim pure-Rust native Intel 8085 microprocessor studio"
+
+[[bin]]
+name = "ZT47-Simulator"
+path = "src/main.rs"
+
+[dependencies]
+zt47-core = { path = "../zt47-core" }
+zt47-asm = { path = "../zt47-asm" }
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+raw-window-handle = "0.6"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+png = "0.17"
+open = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

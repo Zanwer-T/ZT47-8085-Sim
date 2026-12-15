@@ -1,0 +1,9 @@
+[package]
+name = "zt47-asm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust two-pass Intel 8085 macro assembler, linker, and disassembler"
+
+[dependencies]
+zt47-core = { path = "../zt47-core" }

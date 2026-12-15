@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <meta name="darkreader-lock" />
-  <title>ZT47-8085-Sim — Modern Intel 8085 Microprocessor Studio for Windows, Linux &amp; macOS</title>
-  <meta name="description" content="Fast two-pass Intel 8085 macro assembler, side-by-side register pair &amp; bus debugger, 25 built-in themes with theme-synced titlebars, and native dark-emerald glassy installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
+  <title>ZT47-8085-Sim v1.5.0 — 100% Pure-Rust Intel 8085 Microprocessor Studio for Windows, Linux &amp; macOS</title>
+  <meta name="description" content="100% Pure-Rust Intel 8085 microprocessor simulator (59 MIPS / 325 MHz, 4.5 MB single binary, zero GTK/DLL bloat), two-pass macro assembler, O(1) virtualized 64 KB memory debugger, 17 native themes with OS titlebar sync, and dark-emerald graphical installers for Windows, Linux (.deb/.rpm/.run), and macOS (.app/.pkg/.dmg)." />
   <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <style>
     :root {
@@ -697,11 +697,11 @@
       <a href="#" class="brand">
         <img src="logo.svg" alt="ZT47-8085-Sim Chip Logo" />
         <span>ZT47-8085-Sim</span>
-        <span class="ver-pill">v1.4.2</span>
+        <span class="ver-pill">v1.5.0 • Pure Rust</span>
       </a>
       <div class="nav-links">
         <a href="#downloads">Installers</a>
-        <a href="#theme-studio">25 Themes</a>
+        <a href="#theme-studio">17 Themes</a>
         <a href="#features">Architecture</a>
         <a href="#shortcuts">Shortcuts</a>
         <a href="userguide.htm">Interactive Guide &amp; Tour</a>
@@ -715,24 +715,24 @@
     <section class="hero">
       <div class="hero-card">
         <div>
-          <div class="eyebrow">Intel 8085 Microprocessor Studio</div>
+          <div class="eyebrow">100% Pure-Rust Intel 8085 Studio • Zero GTK</div>
           <h1>Assemble, Trace &amp; Debug in <span class="accent">Crystal Clarity.</span></h1>
           <p class="hero-sub">
-            ZT47-8085-Sim unites a blazing-fast two-pass Intel 8085 macro assembler, dark-green highlighted source editor, side-by-side 8085 register pair &amp; flag inspector cards (<code>BC</code>, <code>DE</code>, <code>HL</code>, <code>A | PSW</code>, <code>PC | SP</code>), 64&nbsp;KB memory watchpoints, and 25 theme-synced workspaces across Windows, Linux, and macOS.
+            Rewritten 1:1 in pure, crash-proof Rust: a 4.5&nbsp;MB self-contained native binary with zero external GTK/DLL dependencies, 3.5&nbsp;MB private heap, 325&nbsp;MHz simulated 8085 speed, O(1) virtualized 64&nbsp;KB RAM &amp; 256-port I/O tables, side-by-side register pair cards (<code>BC</code>, <code>DE</code>, <code>HL</code>, <code>A | PSW</code>, <code>PC | SP</code>), and 17 theme-synced workspaces across Windows, Linux, and macOS.
           </p>
           <div class="hero-actions">
             <a href="#downloads" id="hero-primary-dl" class="btn-primary">
-              <span>Download Installer (v1.4.2)</span>
+              <span>Download Pure-Rust Installer (v1.5.0)</span>
             </a>
             <a href="userguide.htm#options-tour" class="btn-secondary">
               <span>Launch Interactive Options Tour</span>
             </a>
           </div>
           <div class="hero-badges">
-            <span class="badge">⚡ Two-Pass 8085 Macro Assembler</span>
+            <span class="badge">🦀 100% Pure Rust • 4.5 MB Binary • 0 DLLs</span>
+            <span class="badge">⚡ 59 MIPS / 325 MHz 8085 Core</span>
             <span class="badge">🟢 Dark-Green Highlights &amp; ZT47 Theme</span>
             <span class="badge">🖤 Pure #000000 Pitch-Black High Contrast</span>
-            <span class="badge">🖥️ Windows • Linux (.deb/.rpm) • macOS</span>
           </div>
         </div>
         <div class="hero-logo-stage">
@@ -747,16 +747,16 @@
     <!-- Cross-Platform Downloads -->
     <section id="downloads">
       <div class="section-head">
-        <h2>Native Graphical Installers for Every Platform</h2>
-        <p>Every platform ships with the dark-emerald glassy 4-step Setup Wizard, clean uninstaller, 25 built-in themes, 10 sample 8085 programs, and offline HTML User Guide.</p>
+        <h2>Pure-Rust Graphical Installers for Every Platform</h2>
+        <p>Every platform ships with the 100% pure-Rust dark-emerald 4-step Setup Wizard, clean uninstaller, 17 native studio themes, sample 8085 programs, and offline HTML User Guide — zero GTK or .NET runtime bloat.</p>
       </div>
       <div class="dl-grid">
         <!-- Windows -->
         <div class="dl-card" id="card-windows">
           <div class="dl-top">
-            <span class="os-tag">Windows 10 / 11 • x64</span>
+            <span class="os-tag">Windows 10 / 11 • Pure Rust x64</span>
             <h3>Windows Setup (.exe)</h3>
-            <p>Standalone 64-bit dark-emerald WPF Setup Wizard &amp; Uninstaller with bundled GTK3 runtime — zero external dependencies.</p>
+            <p>Self-contained 64-bit pure-Rust Setup Wizard &amp; Uninstaller installing the 4.5&nbsp;MB standalone <code>ZT47-Simulator.exe</code> — zero GTK or .NET DLLs.</p>
             <ul class="dl-list">
               <li>Current User or All Users (UAC) scope</li>
               <li>Start Menu, Desktop &amp; .asm file association</li>
@@ -764,7 +764,7 @@
             </ul>
           </div>
           <div>
-            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (20.9 MB)</a>
+            <a href="#downloads" data-asset="ZT47-8085-Sim-Installer.exe" class="dl-btn asset-link">Download Windows .exe (8.5 MB)</a>
             <div class="code-mini">ZT47-8085-Sim-Installer.exe /SILENT</div>
           </div>
         </div>
@@ -772,11 +772,11 @@
         <!-- Linux -->
         <div class="dl-card" id="card-linux">
           <div class="dl-top">
-            <span class="os-tag">Linux • GTK3 / .deb / .rpm</span>
+            <span class="os-tag">Linux • Pure Rust / .deb / .rpm</span>
             <h3>Linux Setup (.run / .deb / .rpm)</h3>
-            <p>Self-extracting GTK3 dark-emerald Setup Wizard supporting rootless <code>~/.local</code> install or native <code>.deb</code> &amp; <code>.rpm</code> package generation.</p>
+            <p>Self-extracting pure-Rust dark-emerald Setup Wizard supporting rootless <code>~/.local</code> install or zero-GTK native <code>.deb</code> &amp; <code>.rpm</code> package generation.</p>
             <ul class="dl-list">
-              <li>Ubuntu / Debian (.deb) &amp; Fedora / RHEL (.rpm)</li>
+              <li>Ubuntu / Debian (.deb) &amp; Fedora / RHEL (.rpm) — zero GTK deps</li>
               <li>Multi-size hicolor dock icons &amp; .desktop launcher</li>
               <li>X11 &amp; Wayland theme-synced dark/light top bar</li>
             </ul>
@@ -792,7 +792,7 @@
           <div class="dl-top">
             <span class="os-tag">macOS • Apple Silicon &amp; Intel</span>
             <h3>macOS Setup (.command / .pkg / .dmg)</h3>
-            <p>Finder double-clickable dark-emerald Setup Wizard building signed <code>ZT47-8085-Sim.app</code>, native <code>.pkg</code> wizard &amp; <code>.dmg</code> image.</p>
+            <p>Finder double-clickable pure-Rust Setup Wizard building signed <code>ZT47-8085-Sim.app</code>, native <code>.pkg</code> wizard &amp; <code>.dmg</code> image — zero Homebrew GTK.</p>
             <ul class="dl-list">
               <li>Crisp Retina 512px .icns chip icon</li>
               <li>Cocoa NSWindow theme-synced RGB titlebar</li>
@@ -810,8 +810,8 @@
     <!-- Live Interactive 25-Theme Preview Studio -->
     <section id="theme-studio">
       <div class="section-head">
-        <h2>25 Built-In Themes with Quick Switch &amp; Settings</h2>
-        <p>Quick-switch between ZT47, Light, Dark, and the Top 10 Famous Themes under View → Theme, or browse all 25 themes in Settings with live OS titlebar &amp; syntax synchronization.</p>
+        <h2>17 Built-In Studio Themes with Live OS Titlebar Sync</h2>
+        <p>Switch instantly between System, Light, Dark, ZT47 Emerald, Pitch-Black High Contrast, and 12 Studio Presets under View → Theme with live OS titlebar &amp; syntax synchronization.</p>
       </div>
       <div class="studio-wrap">
         <div class="theme-pills" id="theme-pills">
@@ -936,7 +936,7 @@
 
     <footer>
       <div>
-        <strong>ZT47-8085-Sim v1.4.2</strong> • Licensed under GNU GPL-2.0-or-later • Built upon GNUSim8085
+        <strong>ZT47-8085-Sim v1.5.0 (100% Pure Rust)</strong> • Licensed under GNU GPL-2.0-or-later • Built upon GNUSim8085
       </div>
       <div style="display:flex;gap:20px;">
         <a href="userguide.htm">Full User Guide &amp; Options Tour</a>
@@ -977,7 +977,7 @@
       if (/Mac/i.test(plat) || /Mac OS/i.test(ua)) {
         document.getElementById("card-macos").classList.add("recommended");
         if (heroBtn) {
-          heroBtn.querySelector("span").textContent = "Download for macOS (v1.4.2)";
+          heroBtn.querySelector("span").textContent = "Download Pure-Rust for macOS (v1.5.0)";
           if (repoUrl !== "https://github.com") {
             heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-macOS-Installer.command";
           }
@@ -993,7 +993,7 @@
       } else {
         document.getElementById("card-windows").classList.add("recommended");
         if (heroBtn) {
-          heroBtn.querySelector("span").textContent = "Download for Windows x64 (.exe)";
+          heroBtn.querySelector("span").textContent = "Download Pure-Rust for Windows x64 (8.5 MB .exe)";
           if (repoUrl !== "https://github.com") {
             heroBtn.href = repoUrl + "/releases/latest/download/ZT47-8085-Sim-Installer.exe";
           }

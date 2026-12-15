@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Native macOS App Bundle (.app), Graphical Setup Wizard (.pkg), and Disk Image (.dmg) Builder
-# Supports both Apple Silicon (arm64 /opt/homebrew) and Intel (x86_64 /usr/local).
+# 100% Pure-Rust Native macOS App Bundle (.app), Graphical Setup Wizard (.pkg), and Disk Image (.dmg) Builder
+# Zero Homebrew GTK3, Zero GtkSourceView, Zero dylibbundler bloat!
 set -euo pipefail
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -12,100 +12,89 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DIST_DIR="$REPO_ROOT/dist"
-WORK_DIR="$REPO_ROOT/build/macos-pkg-work"
+WORK_DIR="$REPO_ROOT/target/macos-pkg-work"
 APP_TITLE="ZT47-8085-Sim"
-APP_VER="1.4.1"
+APP_VER="1.5.0"
 ARCH="$(uname -m)"
 
-INSTALL_DEPS=0
-for arg in "$@"; do
-  case "$arg" in
-    --install-deps) INSTALL_DEPS=1 ;;
-  esac
-done
-
-if [ "$INSTALL_DEPS" -eq 1 ]; then
-  if ! command -v brew >/dev/null 2>&1; then
-    echo "Error: Homebrew is required to install GTK3 build dependencies on macOS (https://brew.sh)." >&2
-    exit 1
-  fi
-  brew install meson ninja pkg-config gettext gtk+3 gtksourceview3 librsvg adwaita-icon-theme dylibbundler
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "Error: Rust 'cargo' toolchain not found. Install from https://rustup.rs first." >&2
+  exit 1
 fi
-
-BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
-export PATH="$BREW_PREFIX/bin:$BREW_PREFIX/opt/gettext/bin:$PATH"
-export PKG_CONFIG_PATH="$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
 
 rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR" "$DIST_DIR"
+
+echo "==> 1. Compiling 100% Pure-Rust ${APP_TITLE} ($ARCH, zero GTK/Homebrew dependencies)..."
+(
+  cd "$REPO_ROOT"
+  unset ZT47_PAYLOAD_TGZ
+  cargo build --release -p zt47-app --bin ZT47-Simulator
+  cargo build --release -p zt47-installer --bin Uninstall-ZT47
+)
 
 APP_BUNDLE="$WORK_DIR/${APP_TITLE}.app"
 CONTENTS="$APP_BUNDLE/Contents"
 MACOS_BIN="$CONTENTS/MacOS"
 RES_DIR="$CONTENTS/Resources"
-LIBS_DIR="$CONTENTS/libs"
 
-echo "==> 1. Compiling ${APP_TITLE}.app ($ARCH)..."
-BUILD_DIR="$WORK_DIR/meson-build"
-meson setup "$BUILD_DIR" "$REPO_ROOT" \
-  --prefix="$RES_DIR" \
-  --bindir="$MACOS_BIN" \
-  --datadir="$RES_DIR/share" \
-  --localedir="$RES_DIR/share/locale" \
-  --buildtype=release
-ninja -C "$BUILD_DIR"
-ninja -C "$BUILD_DIR" install
+mkdir -p \
+  "$MACOS_BIN" \
+  "$RES_DIR/share/doc/gnusim8085/help" \
+  "$RES_DIR/share/doc/gnusim8085/examples" \
+  "$RES_DIR/share/doc/gnusim8085/pixmaps"
 
-# Populate macOS bundle metadata, launcher, and Retina .icns icon
-sed -e "s|@PACKAGE@|gnusim8085|g" \
-    -e "s|@VERSION@|$APP_VER|g" \
-    -e "s|@COPYRIGHT_STRING@|Copyright (C) 2003-2026 GNUSim8085 \&amp; ZT47 Contributors (GPL-2.0+)|g" \
-    "$REPO_ROOT/macos/Info.plist.in" > "$CONTENTS/Info.plist"
+cp -f "$REPO_ROOT/target/release/ZT47-Simulator" "$MACOS_BIN/ZT47-Simulator"
+cp -f "$REPO_ROOT/target/release/Uninstall-ZT47" "$MACOS_BIN/Uninstall-ZT47"
+chmod 0755 "$MACOS_BIN/ZT47-Simulator" "$MACOS_BIN/Uninstall-ZT47"
 
-cp -f "$REPO_ROOT/macos/gnusim8085.sh" "$MACOS_BIN/gnusim8085.sh"
-chmod 0755 "$MACOS_BIN/gnusim8085.sh" "$MACOS_BIN/gnusim8085"
 cp -f "$REPO_ROOT/pixmaps/gnusim8085.icns" "$RES_DIR/gnusim8085.icns"
+cp -f "$REPO_ROOT/COPYING" "$RES_DIR/share/doc/gnusim8085/COPYING"
+cp -f "$REPO_ROOT/doc/help/userguide.htm" "$RES_DIR/share/doc/gnusim8085/help/userguide.htm"
+cp -f "$REPO_ROOT/doc/examples/"*.asm "$RES_DIR/share/doc/gnusim8085/examples/"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.svg" "$RES_DIR/share/doc/gnusim8085/pixmaps/gnusim8085.svg"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.png" "$RES_DIR/share/doc/gnusim8085/pixmaps/gnusim8085.png"
 
-# Copy GSettings schemas, GtkSourceView base definitions, and Adwaita icons into standalone bundle
-mkdir -p "$RES_DIR/share/glib-2.0/schemas" "$LIBS_DIR"
-if [ -d "$BREW_PREFIX/share/glib-2.0/schemas" ]; then
-  cp -f "$BREW_PREFIX/share/glib-2.0/schemas/"*.xml "$RES_DIR/share/glib-2.0/schemas/" 2>/dev/null || true
-  glib-compile-schemas "$RES_DIR/share/glib-2.0/schemas" || true
-fi
-if [ -d "$BREW_PREFIX/share/gtksourceview-3.0" ]; then
-  cp -R "$BREW_PREFIX/share/gtksourceview-3.0" "$RES_DIR/share/" || true
-fi
-if [ -d "$BREW_PREFIX/share/icons/Adwaita" ]; then
-  mkdir -p "$RES_DIR/share/icons"
-  cp -R "$BREW_PREFIX/share/icons/Adwaita" "$RES_DIR/share/icons/" || true
-fi
+cat > "$CONTENTS/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>ZT47-8085-Sim</string>
+    <key>CFBundleExecutable</key>
+    <string>ZT47-Simulator</string>
+    <key>CFBundleIconFile</key>
+    <string>gnusim8085.icns</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.zt47.ZT47-8085-Sim</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>ZT47-8085-Sim</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${APP_VER}</string>
+    <key>CFBundleVersion</key>
+    <string>${APP_VER}</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright (C) 2003-2026 Zanwer-T &amp; GNUSim8085 Contributors (GPL-2.0+)</string>
+</dict>
+</plist>
+EOF
 
-# Bundle Homebrew dynamic libraries so end-users do not need Homebrew installed
-if command -v dylibbundler >/dev/null 2>&1; then
-  echo "==> 2. Bundling GTK3 & GtkSourceView3 dylibs into ${APP_TITLE}.app..."
-  dylibbundler -od -b \
-    -x "$MACOS_BIN/gnusim8085" \
-    -d "$LIBS_DIR" \
-    -p "@executable_path/../libs/" >/dev/null
-fi
-
-PIXBUF_LOADER_DIR="$(pkg-config --variable=gdk_pixbuf_moduledir gdk-pixbuf-2.0 2>/dev/null || true)"
-if [ -n "$PIXBUF_LOADER_DIR" ] && [ -d "$PIXBUF_LOADER_DIR" ]; then
-  mkdir -p "$LIBS_DIR/gdk-pixbuf-2.0/loaders"
-  cp -f "$PIXBUF_LOADER_DIR/"*.so "$LIBS_DIR/gdk-pixbuf-2.0/loaders/" 2>/dev/null || true
-  if command -v gdk-pixbuf-query-loaders >/dev/null 2>&1; then
-    GDK_PIXBUF_MODULEDIR="$LIBS_DIR/gdk-pixbuf-2.0/loaders" \
-      gdk-pixbuf-query-loaders > "$LIBS_DIR/gdk-pixbuf-2.0/loaders.cache" || true
-  fi
-fi
-
-# Ad-hoc codesign so Apple Silicon macOS Gatekeeper executes the bundle cleanly
+# Ad-hoc codesign so Apple Silicon macOS Gatekeeper executes the pure-Rust Mach-O bundle cleanly
 codesign --force --deep --sign - "$APP_BUNDLE"
 
 # ---------------------------------------------------------------------------
-# 3. Build Native macOS Graphical Setup Wizard (.pkg)
+# 2. Build Native macOS Graphical Setup Wizard (.pkg)
 # ---------------------------------------------------------------------------
-echo "==> 3. Building macOS Graphical Setup Wizard (.pkg)..."
+echo "==> 2. Building macOS Graphical Setup Wizard (.pkg)..."
 PKG_RES="$WORK_DIR/pkg-resources"
 PKG_ROOT="$WORK_DIR/pkg-root/Applications"
 mkdir -p "$PKG_RES" "$PKG_ROOT"
@@ -114,14 +103,8 @@ cp -R "$APP_BUNDLE" "$PKG_ROOT/"
 cat > "$PKG_RES/welcome.html" <<'EOF'
 <!DOCTYPE html>
 <html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1b2226;">
-<h2 style="color:#145a35;">Welcome to ZT47-8085-Sim (v1.4.1)</h2>
-<p>This wizard installs <strong>ZT47-8085-Sim.app</strong> — a modern Intel 8085 Microprocessor Simulator, Macro Assembler, and Live Debugger — into your Applications folder.</p>
-<ul>
-  <li>17 built-in themes including <strong>ZT47 Emerald</strong>, <strong>Pitch-Black High Contrast</strong>, Dark &amp; Light with dark-green highlights</li>
-  <li>Theme-synced macOS top titlebar &amp; crisp Retina graphics</li>
-  <li>Live register/flag watch cards, 64 KB bulk memory writer &amp; watchpoints</li>
-  <li>Interactive offline HTML User Guide, Tips, Tricks &amp; Options Tour (press <strong>F1</strong>)</li>
-</ul>
+<h2 style="color:#145a35;">Welcome to ZT47-8085-Sim (v1.5.0 Pure Rust)</h2>
+<p>This wizard installs <strong>ZT47-8085-Sim.app</strong> — a 100% pure-Rust Intel 8085 Microprocessor Simulator, Two-Pass Macro Assembler, and Live Bus Debugger — into your Applications folder.</p>
 </body></html>
 EOF
 
@@ -129,7 +112,7 @@ cat > "$PKG_RES/conclusion.html" <<'EOF'
 <!DOCTYPE html>
 <html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1b2226;">
 <h2 style="color:#145a35;">ZT47-8085-Sim is Ready!</h2>
-<p>Launch <strong>ZT47-8085-Sim</strong> anytime from <strong>Applications</strong> or Spotlight, and press <strong>F1</strong> inside the workbench to open the interactive HTML User Guide &amp; Options Tour.</p>
+<p>Launch <strong>ZT47-8085-Sim</strong> anytime from <strong>Applications</strong> or Spotlight, and press <strong>F1</strong> inside the workbench to open the HTML User Guide &amp; Full Options Tour.</p>
 </body></html>
 EOF
 
@@ -175,9 +158,9 @@ productbuild \
 echo "    Created macOS Wizard Installer (.pkg): $PKG_OUT"
 
 # ---------------------------------------------------------------------------
-# 4. Build Drag-and-Drop macOS Disk Image (.dmg)
+# 3. Build Drag-and-Drop macOS Disk Image (.dmg)
 # ---------------------------------------------------------------------------
-echo "==> 4. Building macOS Disk Image (.dmg)..."
+echo "==> 3. Building macOS Disk Image (.dmg)..."
 DMG_STAGE="$WORK_DIR/dmg-stage"
 mkdir -p "$DMG_STAGE"
 cp -R "$APP_BUNDLE" "$DMG_STAGE/"
@@ -190,4 +173,4 @@ hdiutil create -volname "$APP_TITLE" -srcfolder "$DMG_STAGE" -ov -format UDZO "$
 echo "    Created macOS Disk Image (.dmg): $DMG_OUT"
 
 rm -rf "$WORK_DIR"
-echo "==> macOS Packaging Complete! Output in: $DIST_DIR"
+echo "==> Pure-Rust macOS Packaging Complete! Output in: $DIST_DIR"

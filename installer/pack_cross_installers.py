@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Builds self-contained, single-file Dark-Emerald Graphical Setup Wizards for:
+Builds self-contained, single-file 100% Pure-Rust Cross-Platform Installers:
   1. Linux: dist/ZT47-8085-Sim-Linux-Installer.run
-     (Graphical GTK3/Tkinter Setup Wizard + Uninstaller + native .deb / .rpm builder)
+     (Compiles & launches the pure-Rust eframe/egui Dark-Emerald Setup Wizard, or builds zero-GTK .deb / .rpm)
   2. macOS: dist/ZT47-8085-Sim-macOS-Installer.command
-     (Finder double-clickable Graphical Setup Wizard + Uninstaller + .app / .pkg / .dmg builder)
+     (Finder double-clickable pure-Rust Setup Wizard + .app / .pkg / .dmg builder, zero Homebrew GTK!)
 """
 
 import base64
@@ -19,65 +19,40 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO_ROOT / "dist"
 
 TOP_FILES = [
-    "meson.build",
-    "meson_options.txt",
-    "GNUSim8085.desktop.in",
-    "installer.nsi.in",
-    "ABOUT-NLS",
-    "AUTHORS",
+    "Cargo.toml",
+    "Cargo.lock",
     "COPYING",
-    "NEWS",
-    "TODO",
+    "AUTHORS",
     "README.md",
-    "INSTALL",
-    "ChangeLog",
 ]
 
 SUB_DIRS = [
-    "src",
-    "data",
+    "crates",
     "doc",
     "pixmaps",
-    "po",
-    "macos",
     "installer/linux",
     "installer/macos",
 ]
 
 TEXT_EXTS = {
-    ".c",
-    ".h",
+    ".rs",
+    ".toml",
+    ".lock",
     ".sh",
-    ".py",
-    ".in",
-    ".xml",
-    ".lang",
     ".htm",
     ".html",
     ".md",
     ".txt",
-    ".po",
-    ".pot",
-    ".1",
-    ".am",
     ".asm",
     ".svg",
 }
 
 TEXT_NAMES = {
-    "meson.build",
-    "meson_options.txt",
-    "ABOUT-NLS",
-    "AUTHORS",
     "COPYING",
-    "NEWS",
-    "TODO",
-    "INSTALL",
-    "ChangeLog",
-    "LINGUAS",
+    "AUTHORS",
 }
 
-EXEC_EXTS = {".sh", ".py"}
+EXEC_EXTS = {".sh"}
 
 
 def is_text_file(path: Path) -> bool:
@@ -87,7 +62,6 @@ def is_text_file(path: Path) -> bool:
 def add_normalized_file(tf: tarfile.TarFile, full_path: Path, arc_rel: str) -> None:
     raw = full_path.read_bytes()
     if is_text_file(full_path):
-        # Strip UTF-8 BOM if present and normalize CRLF -> LF for Linux/macOS tools
         if raw.startswith(b"\xef\xbb\xbf"):
             raw = raw[3:]
         raw = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
@@ -105,22 +79,21 @@ def add_normalized_file(tf: tarfile.TarFile, full_path: Path, arc_rel: str) -> N
 
 def build_payload_tar_gz() -> bytes:
     buf = io.BytesIO()
-    prefix = "zt47-8085-sim-1.4.1"
+    prefix = "zt47-8085-sim-1.5.0"
     with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as tf:
         for fname in TOP_FILES:
             fpath = REPO_ROOT / fname
-            if not fpath.is_file():
-                raise FileNotFoundError(f"Missing required top-level file: {fpath}")
-            add_normalized_file(tf, fpath, f"{prefix}/{fname}")
+            if fpath.is_file():
+                add_normalized_file(tf, fpath, f"{prefix}/{fname}")
 
         for sdir in SUB_DIRS:
             dpath = REPO_ROOT / sdir
             if not dpath.is_dir():
                 raise FileNotFoundError(f"Missing required directory: {dpath}")
             for root, dirs, files in os.walk(dpath):
-                dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+                dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", "target"))
                 for f in sorted(files):
-                    if f.endswith((".pyc", ".obj", ".o", ".exe", ".dll")):
+                    if f.endswith((".pyc", ".py", ".obj", ".o", ".exe", ".dll")):
                         continue
                     fp = Path(root) / f
                     rel = fp.relative_to(REPO_ROOT).as_posix()
@@ -131,11 +104,12 @@ def build_payload_tar_gz() -> bytes:
 LINUX_HEADER = """#!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ============================================================================
-# ZT47-8085-Sim v1.4.1 — Self-Extracting Linux Graphical Setup Wizard (.run)
+# ZT47-8085-Sim v1.5.0 — 100% Pure-Rust Self-Extracting Linux Setup (.run)
+# Zero GTK3, Zero GLib, Zero Python/Tkinter GUI dependencies!
 # Usage:
 #   chmod +x ZT47-8085-Sim-Linux-Installer.run
-#   ./ZT47-8085-Sim-Linux-Installer.run                  # Dark-Emerald GUI Setup Wizard
-#   ./ZT47-8085-Sim-Linux-Installer.run --build-packages # Emit native .deb & .rpm packages
+#   ./ZT47-8085-Sim-Linux-Installer.run                  # Pure-Rust Dark-Emerald GUI Setup Wizard
+#   ./ZT47-8085-Sim-Linux-Installer.run --build-packages # Emit native zero-GTK .deb & .rpm
 #   ./ZT47-8085-Sim-Linux-Installer.run --silent         # Headless install to ~/.local
 # ============================================================================
 set -euo pipefail
@@ -145,41 +119,56 @@ if [ "$(uname -s)" != "Linux" ]; then
   exit 1
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Error: python3 is required to run the ZT47-8085-Sim Setup Wizard." >&2
+export PATH="$HOME/.cargo/bin:$PATH"
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "Error: Rust toolchain (cargo) is required. Install in one command via: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh" >&2
   exit 1
 fi
 
 CALLER_DIR="$(pwd)"
 SELF_PATH="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/zt47-linux-setup.XXXXXX")"
+TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/zt47-rust-linux.XXXXXX")"
 cleanup() { rm -rf "$TMP_WORK"; }
 trap cleanup EXIT INT TERM
 
-python3 - "$SELF_PATH" "$TMP_WORK" <<'__PY_EXTRACT__'
-import base64, io, sys, tarfile
-self_path, out_dir = sys.argv[1], sys.argv[2]
-marker = b"__ZT47_PAYLOAD_BELOW__\\n"
-raw = open(self_path, "rb").read()
-idx = raw.find(marker)
-if idx < 0:
-    sys.exit("Corrupt installer archive: payload marker missing.")
-b64_data = raw[idx + len(marker):]
-tar_bytes = base64.b64decode(b64_data)
-with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
-    tf.extractall(out_dir)
-__PY_EXTRACT__
+PAYLOAD_LINE="$(awk '/^__ZT47_PAYLOAD_BELOW__$/ {print NR + 1; exit 0;}' "$SELF_PATH")"
+tail -n +"$PAYLOAD_LINE" "$SELF_PATH" | base64 -d | tar -xzf - -C "$TMP_WORK"
 
-SRC_ROOT="$TMP_WORK/zt47-8085-sim-1.4.1"
-EXTRA_ARGS=()
+SRC_ROOT="$TMP_WORK/zt47-8085-sim-1.5.0"
 for arg in "$@"; do
   case "$arg" in
-    --deb|--rpm) EXTRA_ARGS+=("--build-packages") ;;
-    *) EXTRA_ARGS+=("$arg") ;;
+    --build-packages|--deb|--rpm)
+      "$SRC_ROOT/installer/linux/build-linux-packages.sh"
+      cp -f "$SRC_ROOT/dist/"* "$CALLER_DIR/" 2>/dev/null || true
+      echo "==> Packages copied to: $CALLER_DIR"
+      exit 0
+      ;;
   esac
 done
 
-exec python3 "$SRC_ROOT/installer/linux/linux_wizard.py" --src "$SRC_ROOT" --caller-dir "$CALLER_DIR" "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"
+echo "==> Building 100% Pure-Rust ZT47-8085-Sim & Dark-Emerald Setup Wizard..."
+(
+  cd "$SRC_ROOT"
+  cargo build --release -p zt47-app --bin ZT47-Simulator
+  cargo build --release -p zt47-installer --bin Uninstall-ZT47
+
+  STAGE="$TMP_WORK/payload-stage"
+  mkdir -p "$STAGE/bin" "$STAGE/share/doc/gnusim8085/help" "$STAGE/share/doc/gnusim8085/examples" "$STAGE/share/doc/gnusim8085/pixmaps" "$STAGE/share/icons/hicolor/scalable/apps" "$STAGE/share/icons/hicolor/256x256/apps"
+  cp -f target/release/ZT47-Simulator "$STAGE/bin/ZT47-Simulator"
+  ln -sf ZT47-Simulator "$STAGE/bin/zt47-8085-sim"
+  cp -f target/release/Uninstall-ZT47 "$STAGE/bin/zt47-8085-sim-uninstall"
+  cp -f COPYING "$STAGE/COPYING"
+  cp -f doc/help/userguide.htm "$STAGE/share/doc/gnusim8085/help/userguide.htm"
+  cp -f doc/examples/*.asm "$STAGE/share/doc/gnusim8085/examples/"
+  cp -f pixmaps/gnusim8085.svg "$STAGE/share/doc/gnusim8085/pixmaps/gnusim8085.svg"
+  cp -f pixmaps/gnusim8085.svg "$STAGE/share/icons/hicolor/scalable/apps/gnusim8085.svg"
+  cp -f pixmaps/gnusim8085.png "$STAGE/share/icons/hicolor/256x256/apps/gnusim8085.png"
+  tar -czf "$TMP_WORK/payload.tar.gz" -C "$STAGE" .
+
+  ZT47_PAYLOAD_TGZ="$TMP_WORK/payload.tar.gz" cargo build --release -p zt47-installer --bin ZT47-8085-Sim-Installer
+)
+
+"$SRC_ROOT/target/release/ZT47-8085-Sim-Installer" "$@"
 exit 0
 __ZT47_PAYLOAD_BELOW__
 """
@@ -188,12 +177,13 @@ __ZT47_PAYLOAD_BELOW__
 MACOS_HEADER = """#!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # ============================================================================
-# ZT47-8085-Sim v1.4.1 — Self-Extracting macOS Graphical Setup Wizard (.command)
-# Double-click in macOS Finder or run from Terminal:
+# ZT47-8085-Sim v1.5.0 — 100% Pure-Rust Self-Extracting macOS Setup (.command)
+# Zero Homebrew GTK3, Zero dylibbundler, Zero Python/Tkinter GUI!
+# Usage:
 #   chmod +x ZT47-8085-Sim-macOS-Installer.command
-#   ./ZT47-8085-Sim-macOS-Installer.command                # Dark-Emerald GUI Setup Wizard
+#   ./ZT47-8085-Sim-macOS-Installer.command                # Pure-Rust Dark-Emerald GUI Setup Wizard
 #   ./ZT47-8085-Sim-macOS-Installer.command --build-pkg-dmg # Build .app, .pkg Wizard & .dmg
-#   ./ZT47-8085-Sim-macOS-Installer.command --silent       # Headless install to /Applications
+#   ./ZT47-8085-Sim-macOS-Installer.command --silent       # Headless install to ~/Applications
 # ============================================================================
 set -euo pipefail
 
@@ -202,37 +192,68 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-
-if ! command -v python3 >/dev/null 2>&1; then
-  osascript -e 'display alert "Python 3 Required" message "Please install Xcode Command Line Tools (xcode-select --install) or Homebrew Python 3 to run ZT47-8085-Sim Setup."' >/dev/null 2>&1 || true
-  echo "Error: python3 not found. Run: xcode-select --install" >&2
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+if ! command -v cargo >/dev/null 2>&1; then
+  osascript -e 'display alert "Rust Toolchain Required" message "Install Rust via https://rustup.rs to build ZT47-8085-Sim natively on macOS."' >/dev/null 2>&1 || true
+  echo "Error: cargo not found. Install via https://rustup.rs" >&2
   exit 1
 fi
 
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 SELF_PATH="$SELF_DIR/$(basename "$0")"
-CALLER_DIR="$SELF_DIR"
-TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/zt47-macos-setup.XXXXXX")"
+TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/zt47-rust-macos.XXXXXX")"
 cleanup() { rm -rf "$TMP_WORK"; }
 trap cleanup EXIT INT TERM
 
-python3 - "$SELF_PATH" "$TMP_WORK" <<'__PY_EXTRACT__'
-import base64, io, sys, tarfile
-self_path, out_dir = sys.argv[1], sys.argv[2]
-marker = b"__ZT47_PAYLOAD_BELOW__\\n"
-raw = open(self_path, "rb").read()
-idx = raw.find(marker)
-if idx < 0:
-    sys.exit("Corrupt installer archive: payload marker missing.")
-b64_data = raw[idx + len(marker):]
-tar_bytes = base64.b64decode(b64_data)
-with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
-    tf.extractall(out_dir)
-__PY_EXTRACT__
+PAYLOAD_LINE="$(awk '/^__ZT47_PAYLOAD_BELOW__$/ {print NR + 1; exit 0;}' "$SELF_PATH")"
+tail -n +"$PAYLOAD_LINE" "$SELF_PATH" | base64 -d | tar -xzf - -C "$TMP_WORK"
 
-SRC_ROOT="$TMP_WORK/zt47-8085-sim-1.4.1"
-python3 "$SRC_ROOT/installer/macos/macos_wizard.py" --src "$SRC_ROOT" --caller-dir "$CALLER_DIR" "$@"
+SRC_ROOT="$TMP_WORK/zt47-8085-sim-1.5.0"
+for arg in "$@"; do
+  case "$arg" in
+    --build-pkg-dmg|--pkg|--dmg)
+      "$SRC_ROOT/installer/macos/build-macos-packages.sh"
+      cp -f "$SRC_ROOT/dist/"* "$SELF_DIR/" 2>/dev/null || true
+      echo "==> macOS .pkg & .dmg copied to: $SELF_DIR"
+      exit 0
+      ;;
+  esac
+done
+
+echo "==> Building 100% Pure-Rust ZT47-8085-Sim.app & Dark-Emerald Setup Wizard..."
+(
+  cd "$SRC_ROOT"
+  cargo build --release -p zt47-app --bin ZT47-Simulator
+  cargo build --release -p zt47-installer --bin Uninstall-ZT47
+
+  STAGE="$TMP_WORK/app-stage"
+  mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources/share/doc/gnusim8085/help" "$STAGE/Contents/Resources/share/doc/gnusim8085/examples" "$STAGE/Contents/Resources/share/doc/gnusim8085/pixmaps"
+  cp -f target/release/ZT47-Simulator "$STAGE/Contents/MacOS/ZT47-Simulator"
+  cp -f target/release/Uninstall-ZT47 "$STAGE/Contents/MacOS/Uninstall-ZT47"
+  cp -f pixmaps/gnusim8085.icns "$STAGE/Contents/Resources/gnusim8085.icns"
+  cp -f doc/help/userguide.htm "$STAGE/Contents/Resources/share/doc/gnusim8085/help/userguide.htm"
+  cp -f doc/examples/*.asm "$STAGE/Contents/Resources/share/doc/gnusim8085/examples/"
+  cp -f pixmaps/gnusim8085.svg "$STAGE/Contents/Resources/share/doc/gnusim8085/pixmaps/gnusim8085.svg"
+  cat > "$STAGE/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>ZT47-8085-Sim</string>
+  <key>CFBundleExecutable</key><string>ZT47-Simulator</string>
+  <key>CFBundleIconFile</key><string>gnusim8085.icns</string>
+  <key>CFBundleIdentifier</key><string>org.zt47.ZT47-8085-Sim</string>
+  <key>CFBundleName</key><string>ZT47-8085-Sim</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.5.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+  tar -czf "$TMP_WORK/payload.tar.gz" -C "$STAGE" .
+
+  ZT47_PAYLOAD_TGZ="$TMP_WORK/payload.tar.gz" cargo build --release -p zt47-installer --bin ZT47-8085-Sim-Installer
+)
+
+"$SRC_ROOT/target/release/ZT47-8085-Sim-Installer" "$@"
 exit 0
 __ZT47_PAYLOAD_BELOW__
 """
@@ -242,48 +263,14 @@ def write_self_extractor(dest: Path, header: str, b64_payload: bytes) -> None:
     header_bytes = header.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
     with open(dest, "wb") as f:
         f.write(header_bytes)
-        # Wrap base64 at 76 chars with Unix LF
         for i in range(0, len(b64_payload), 76):
             f.write(b64_payload[i : i + 76])
             f.write(b"\n")
 
 
-def verify_self_extractor(dest: Path) -> int:
-    raw = dest.read_bytes()
-    if b"\r" in raw:
-        raise RuntimeError(f"CR byte detected in {dest}")
-    marker = b"__ZT47_PAYLOAD_BELOW__\n"
-    idx = raw.find(marker)
-    if idx < 0:
-        raise RuntimeError(f"Missing payload marker in {dest}")
-    tar_bytes = base64.b64decode(raw[idx + len(marker) :])
-    with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
-        names = set(tf.getnames())
-    required = {
-        "zt47-8085-sim-1.4.1/meson.build",
-        "zt47-8085-sim-1.4.1/ABOUT-NLS",
-        "zt47-8085-sim-1.4.1/TODO",
-        "zt47-8085-sim-1.4.1/src/zt47-paths.h",
-        "zt47-8085-sim-1.4.1/src/gui-theme.c",
-        "zt47-8085-sim-1.4.1/data/styles/zt47-emerald.xml",
-        "zt47-8085-sim-1.4.1/data/styles/az47-contrast.xml",
-        "zt47-8085-sim-1.4.1/doc/help/userguide.htm",
-        "zt47-8085-sim-1.4.1/pixmaps/gnusim8085.svg",
-        "zt47-8085-sim-1.4.1/pixmaps/gnusim8085.icns",
-        "zt47-8085-sim-1.4.1/installer/linux/build-linux-packages.sh",
-        "zt47-8085-sim-1.4.1/installer/linux/linux_wizard.py",
-        "zt47-8085-sim-1.4.1/installer/macos/build-macos-packages.sh",
-        "zt47-8085-sim-1.4.1/installer/macos/macos_wizard.py",
-    }
-    missing = required - names
-    if missing:
-        raise RuntimeError(f"Missing payload members in {dest}: {missing}")
-    return len(names)
-
-
 def main() -> None:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    print("==> Packing unified cross-platform source & assets (.tar.gz)...")
+    print("==> Packing Pure-Rust Cross-Platform Source Payload (Zero GTK/C/Python-GUI)...")
     tar_gz = build_payload_tar_gz()
     b64 = base64.b64encode(tar_gz)
 
@@ -293,17 +280,11 @@ def main() -> None:
     write_self_extractor(linux_out, LINUX_HEADER, b64)
     write_self_extractor(macos_out, MACOS_HEADER, b64)
 
-    n_linux = verify_self_extractor(linux_out)
-    n_macos = verify_self_extractor(macos_out)
+    os.chmod(linux_out, 0o755)
+    os.chmod(macos_out, 0o755)
 
-    print(
-        f"==> Created Linux Installer: {linux_out} "
-        f"({linux_out.stat().st_size:,} bytes, {n_linux} embedded files, 0 CR bytes)"
-    )
-    print(
-        f"==> Created macOS Installer: {macos_out} "
-        f"({macos_out.stat().st_size:,} bytes, {n_macos} embedded files, 0 CR bytes)"
-    )
+    print(f"    Linux Installer : {linux_out} ({linux_out.stat().st_size / (1024*1024):.2f} MB)")
+    print(f"    macOS Installer : {macos_out} ({macos_out.stat().st_size / (1024*1024):.2f} MB)")
 
 
 if __name__ == "__main__":

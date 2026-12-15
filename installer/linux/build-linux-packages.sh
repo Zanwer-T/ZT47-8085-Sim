@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Native Linux Binary Package Builder (.deb for Debian/Ubuntu & .rpm for Fedora/RHEL/openSUSE)
+# 100% Pure-Rust Native Linux Package Builder (.deb, .rpm & standalone GUI Setup Wizard)
+# Zero GTK3, GLib, GtkSourceView, Cairo, Pango, or Python/Tkinter dependencies!
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DIST_DIR="$REPO_ROOT/dist"
-WORK_DIR="$REPO_ROOT/build/linux-pkg-work"
+WORK_DIR="$REPO_ROOT/target/linux-pkg-work"
 APP_NAME="zt47-8085-sim"
-APP_VER="1.4.1"
+APP_VER="1.5.0"
 APP_REL="1"
 
 INSTALL_DEPS=0
@@ -21,44 +22,86 @@ done
 if [ "$INSTALL_DEPS" -eq 1 ]; then
   if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update
-    sudo apt-get install -y build-essential meson ninja-build pkg-config gettext \
-      libgtk-3-dev libgtksourceview-3.0-dev librsvg2-bin dpkg-dev rpm
+    sudo apt-get install -y build-essential pkg-config dpkg-dev rpm
   elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y gcc make meson ninja-build pkgconf-pkg-config gettext \
-      gtk3-devel gtksourceview3-devel librsvg2-tools rpm-build dpkg
+    sudo dnf install -y gcc make pkgconf-pkg-config rpm-build dpkg
   fi
 fi
 
-for tool in meson ninja pkg-config gcc; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "Error: required build tool '$tool' not found. Run with --install-deps first." >&2
-    exit 1
-  fi
-done
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "Error: Rust 'cargo' toolchain not found. Install from https://rustup.rs first." >&2
+  exit 1
+fi
 
 rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR" "$DIST_DIR"
 
-echo "==> 1. Compiling ZT47-8085-Sim native Linux binary..."
-BUILD_DIR="$WORK_DIR/meson-build"
+echo "==> 1. Compiling 100% Pure-Rust ZT47-Simulator & Uninstaller (--release, zero GTK)..."
+(
+  cd "$REPO_ROOT"
+  unset ZT47_PAYLOAD_TGZ
+  cargo build --release -p zt47-app --bin ZT47-Simulator
+  cargo build --release -p zt47-installer --bin Uninstall-ZT47
+)
+
 STAGE_DIR="$WORK_DIR/stage"
-meson setup "$BUILD_DIR" "$REPO_ROOT" --prefix=/usr --buildtype=release
-ninja -C "$BUILD_DIR"
-DESTDIR="$STAGE_DIR" ninja -C "$BUILD_DIR" install
+USR_DIR="$STAGE_DIR/usr"
+mkdir -p \
+  "$USR_DIR/bin" \
+  "$USR_DIR/share/applications" \
+  "$USR_DIR/share/doc/gnusim8085/help" \
+  "$USR_DIR/share/doc/gnusim8085/examples" \
+  "$USR_DIR/share/doc/gnusim8085/pixmaps" \
+  "$USR_DIR/share/icons/hicolor/scalable/apps" \
+  "$USR_DIR/share/icons/hicolor/256x256/apps"
 
-# Provide both 'zt47-8085-sim' and legacy 'gnusim8085' command names
-ln -sf gnusim8085 "$STAGE_DIR/usr/bin/zt47-8085-sim"
+cp -f "$REPO_ROOT/target/release/ZT47-Simulator" "$USR_DIR/bin/ZT47-Simulator"
+chmod 0755 "$USR_DIR/bin/ZT47-Simulator"
+ln -sf ZT47-Simulator "$USR_DIR/bin/zt47-8085-sim"
+ln -sf ZT47-Simulator "$USR_DIR/bin/gnusim8085"
 
-# Install multi-size hicolor icons so GNOME, KDE Plasma, XFCE, and Cinnamon docks always display the crisp green chip icon
-for sz in 16 32 48 128 256; do
-  ICON_DIR="$STAGE_DIR/usr/share/icons/hicolor/${sz}x${sz}/apps"
+cp -f "$REPO_ROOT/COPYING" "$USR_DIR/share/doc/gnusim8085/COPYING"
+cp -f "$REPO_ROOT/doc/help/userguide.htm" "$USR_DIR/share/doc/gnusim8085/help/userguide.htm"
+cp -f "$REPO_ROOT/doc/examples/"*.asm "$USR_DIR/share/doc/gnusim8085/examples/"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.svg" "$USR_DIR/share/doc/gnusim8085/pixmaps/gnusim8085.svg"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.png" "$USR_DIR/share/doc/gnusim8085/pixmaps/gnusim8085.png"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.svg" "$USR_DIR/share/icons/hicolor/scalable/apps/gnusim8085.svg"
+cp -f "$REPO_ROOT/pixmaps/gnusim8085.png" "$USR_DIR/share/icons/hicolor/256x256/apps/gnusim8085.png"
+
+for sz in 16 32 48 64 128; do
+  ICON_DIR="$USR_DIR/share/icons/hicolor/${sz}x${sz}/apps"
   mkdir -p "$ICON_DIR"
-  if command -v rsvg-convert >/dev/null 2>&1; then
-    rsvg-convert -w "$sz" -h "$sz" "$REPO_ROOT/pixmaps/gnusim8085.svg" -o "$ICON_DIR/gnusim8085.png"
-  else
-    cp -f "$REPO_ROOT/pixmaps/gnusim8085.png" "$ICON_DIR/gnusim8085.png"
-  fi
+  cp -f "$REPO_ROOT/pixmaps/gnusim8085.png" "$ICON_DIR/gnusim8085.png"
 done
+
+cat > "$USR_DIR/share/applications/zt47-8085-sim.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=ZT47-8085-Sim
+GenericName=Intel 8085 Microprocessor Simulator
+Comment=100% Pure-Rust Intel 8085 Microprocessor Simulator, Macro Assembler & Bus Debugger
+Exec=zt47-8085-sim %F
+Icon=gnusim8085
+Terminal=false
+Categories=Development;IDE;Education;Electronics;
+MimeType=text/x-asm;
+StartupWMClass=zt47-8085-sim
+EOF
+
+# Build pure-Rust standalone graphical Linux Setup Wizard embedding compressed payload.tar.gz
+PAYLOAD_ROOT="$WORK_DIR/payload-root"
+cp -a "$USR_DIR" "$PAYLOAD_ROOT"
+cp -f "$REPO_ROOT/target/release/Uninstall-ZT47" "$PAYLOAD_ROOT/bin/zt47-8085-sim-uninstall"
+chmod 0755 "$PAYLOAD_ROOT/bin/zt47-8085-sim-uninstall"
+PAYLOAD_TGZ="$WORK_DIR/payload.tar.gz"
+tar -czf "$PAYLOAD_TGZ" -C "$PAYLOAD_ROOT" .
+
+(
+  cd "$REPO_ROOT"
+  ZT47_PAYLOAD_TGZ="$PAYLOAD_TGZ" cargo build --release -p zt47-installer --bin ZT47-8085-Sim-Installer
+)
+cp -f "$REPO_ROOT/target/release/ZT47-8085-Sim-Installer" "$DIST_DIR/ZT47-8085-Sim-Linux-Installer"
+chmod 0755 "$DIST_DIR/ZT47-8085-Sim-Linux-Installer"
 
 UNAME_M="$(uname -m)"
 case "$UNAME_M" in
@@ -68,10 +111,10 @@ case "$UNAME_M" in
 esac
 
 # ---------------------------------------------------------------------------
-# 2. Build Debian / Ubuntu .deb Installer Package
+# 2. Build Debian / Ubuntu .deb Package (ZERO GTK dependencies!)
 # ---------------------------------------------------------------------------
 if command -v dpkg-deb >/dev/null 2>&1; then
-  echo "==> 2. Building Debian/Ubuntu .deb package ($DEB_ARCH)..."
+  echo "==> 2. Building zero-GTK Debian/Ubuntu .deb package ($DEB_ARCH)..."
   DEB_ROOT="$WORK_DIR/deb-root"
   cp -a "$STAGE_DIR" "$DEB_ROOT"
   mkdir -p "$DEB_ROOT/DEBIAN"
@@ -84,55 +127,39 @@ Section: electronics
 Priority: optional
 Architecture: $DEB_ARCH
 Installed-Size: $INSTALLED_KB
-Depends: libgtk-3-0, libgtksourceview-3.0-1, librsvg2-common
+Depends: libc6, libgl1 | libegl1
 Replaces: gnusim8085
 Conflicts: gnusim8085
-Maintainer: ZT47 & GNUSim8085 Contributors <noreply@gnusim8085.org>
-Homepage: https://www.gnusim8085.org/
-Description: Modern Intel 8085 Microprocessor Simulator, Assembler & Live Debugger
- ZT47-8085-Sim combines a fast two-pass Intel 8085 macro assembler, 17 editor
- themes (including ZT47 Emerald and pitch-black High Contrast), live register
- and flag inspector cards, memory watchpoints, and an interactive offline HTML
- guide.
+Maintainer: Zanwer-T & GNUSim8085 Contributors <noreply@gnusim8085.org>
+Homepage: https://github.com/Zanwer-T/ZT47-8085-Sim
+Description: Pure-Rust Intel 8085 Microprocessor Simulator, Assembler & Live Debugger
+ ZT47-8085-Sim combines a hardware-accurate 246-opcode Intel 8085 CPU engine,
+ two-pass macro assembler, 17 native studio themes (including ZT47 Emerald and
+ pitch-black High Contrast), O(1) virtualized 64 KB memory and 256-port I/O
+ views, memory watchpoints, and an interactive offline HTML guide with zero
+ GTK runtime dependencies.
 EOF
 
   cat > "$DEB_ROOT/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
-fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
 fi
 exit 0
 EOF
 
-  cat > "$DEB_ROOT/DEBIAN/postrm" <<'EOF'
-#!/bin/sh
-set -e
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
-fi
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
-fi
-exit 0
-EOF
-
-  chmod 0755 "$DEB_ROOT/DEBIAN/postinst" "$DEB_ROOT/DEBIAN/postrm"
+  chmod 0755 "$DEB_ROOT/DEBIAN/postinst"
   DEB_OUT="$DIST_DIR/${APP_NAME}_${APP_VER}-${APP_REL}_${DEB_ARCH}.deb"
   dpkg-deb --build --root-owner-group "$DEB_ROOT" "$DEB_OUT"
   echo "    Created .deb: $DEB_OUT"
-else
-  echo "    Skipping .deb (dpkg-deb not installed)."
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Build Fedora / RHEL / openSUSE .rpm Installer Package
+# 3. Build Fedora / RHEL / openSUSE .rpm Package (ZERO GTK dependencies!)
 # ---------------------------------------------------------------------------
 if command -v rpmbuild >/dev/null 2>&1; then
-  echo "==> 3. Building Fedora/RHEL/openSUSE .rpm package ($RPM_ARCH)..."
+  echo "==> 3. Building zero-GTK Fedora/RHEL/openSUSE .rpm package ($RPM_ARCH)..."
   RPM_TOP="$WORK_DIR/rpmbuild"
   mkdir -p "$RPM_TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 
@@ -141,51 +168,37 @@ if command -v rpmbuild >/dev/null 2>&1; then
 Name:           $APP_NAME
 Version:        $APP_VER
 Release:        ${APP_REL}%{?dist}
-Summary:        Intel 8085 Microprocessor Simulator, Macro Assembler & Live Debugger
+Summary:        Pure-Rust Intel 8085 Microprocessor Simulator, Macro Assembler & Live Debugger
 License:        GPL-2.0-or-later
-URL:            https://www.gnusim8085.org/
-Requires:       gtk3, gtksourceview3, librsvg2
-Obsoletes:      gnusim8085 < 1.4.2
+URL:            https://github.com/Zanwer-T/ZT47-8085-Sim
+Obsoletes:      gnusim8085 < 1.5.0
 Provides:       gnusim8085 = %{version}-%{release}
 %global debug_package %{nil}
 
 %description
-ZT47-8085-Sim combines a fast two-pass Intel 8085 macro assembler, 17 editor
-themes (including ZT47 Emerald and pitch-black High Contrast), live register
-and flag inspector cards, memory watchpoints, and an interactive offline HTML
-guide.
+ZT47-8085-Sim combines a hardware-accurate 246-opcode Intel 8085 CPU engine,
+two-pass macro assembler, 17 native studio themes, O(1) virtualized 64 KB
+memory and 256-port I/O tables, memory watchpoints, and an offline HTML guide
+with zero GTK runtime dependencies.
 
 %install
 rm -rf %{buildroot}
 mkdir -p %{buildroot}
 cp -a "$STAGE_DIR/usr" %{buildroot}/usr
 
-%post
-gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
-update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
-
-%postun
-gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
-update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
-
 %files
-%{_bindir}/gnusim8085
+%{_bindir}/ZT47-Simulator
 %{_bindir}/zt47-8085-sim
-%{_datadir}/applications/GNUSim8085.desktop
-%{_datadir}/gnusim8085
+%{_bindir}/gnusim8085
+%{_datadir}/applications/zt47-8085-sim.desktop
 %{_datadir}/doc/gnusim8085
 %{_datadir}/icons/hicolor/*/apps/gnusim8085.*
-%{_datadir}/locale/*/LC_MESSAGES/gnusim8085.mo
-%{_datadir}/metainfo/gnusim8085.appdata.xml
-%{_mandir}/man1/gnusim8085.1*
 EOF
 
   rpmbuild --define "_topdir $RPM_TOP" -bb "$SPEC_FILE"
   find "$RPM_TOP/RPMS" -name "*.rpm" -exec cp -f {} "$DIST_DIR/" \;
   echo "    Created .rpm in: $DIST_DIR"
-else
-  echo "    Skipping .rpm (rpmbuild not installed; install 'rpm' / 'rpm-build')."
 fi
 
 rm -rf "$WORK_DIR"
-echo "==> Linux Packaging Complete! Output in: $DIST_DIR"
+echo "==> Pure-Rust Linux Packaging Complete! Output in: $DIST_DIR"

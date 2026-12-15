@@ -1,4 +1,4 @@
-name: Build Cross-Platform Installers (Windows .exe, Linux .deb/.rpm, macOS .pkg/.dmg)
+name: Build Pure-Rust Cross-Platform Installers (Windows .exe, Linux .deb/.rpm, macOS .pkg/.dmg)
 
 on:
   workflow_dispatch:
@@ -7,37 +7,48 @@ on:
       - 'v*'
 
 jobs:
-  build-linux-deb-rpm:
-    name: Linux (.deb & .rpm)
+  build-linux-pure-rust:
+    name: Linux Pure-Rust (.deb, .rpm & GUI Setup)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install GTK3 & packaging tools
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dpkg & rpm packaging utilities (zero GTK!)
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential meson ninja-build pkg-config gettext \
-            libgtk-3-dev libgtksourceview-3.0-dev librsvg2-bin dpkg-dev rpm
-      - name: Build .deb and .rpm packages
+          sudo apt-get install -y build-essential pkg-config dpkg-dev rpm
+      - name: Verify Zero-GTK Dependency Graph & Run Tests
+        run: |
+          if cargo tree --workspace --target all | grep -iE 'gtk|glib|cairo|pango|gtksourceview|webview'; then
+            echo "Forbidden GTK/WebView dependency found!" >&2
+            exit 1
+          fi
+          cargo test --workspace --release
+      - name: Build Pure-Rust Linux .deb, .rpm & Setup Wizard
         run: |
           chmod +x installer/linux/build-linux-packages.sh
           ./installer/linux/build-linux-packages.sh
-      - name: Upload Linux Installers (.deb & .rpm)
+      - name: Upload Linux Installers
         uses: actions/upload-artifact@v4
         with:
           name: ZT47-8085-Sim-Linux-Installers
           path: |
             dist/*.deb
             dist/*.rpm
+            dist/ZT47-8085-Sim-Linux-Installer
 
-  build-macos-pkg-dmg:
-    name: macOS (.pkg Wizard & .dmg)
+  build-macos-pure-rust:
+    name: macOS Pure-Rust (.app, .pkg Wizard & .dmg)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build macOS .app, .pkg Wizard, and .dmg
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Pure-Rust Workspace Tests
+        run: cargo test --workspace --release
+      - name: Build Pure-Rust macOS .app, .pkg Wizard, and .dmg (zero Homebrew!)
         run: |
           chmod +x installer/macos/build-macos-packages.sh
-          ./installer/macos/build-macos-packages.sh --install-deps
+          ./installer/macos/build-macos-packages.sh
       - name: Upload macOS Installers (.pkg & .dmg)
         uses: actions/upload-artifact@v4
         with:
@@ -46,38 +57,19 @@ jobs:
             dist/*.pkg
             dist/*.dmg
 
-  build-windows-exe:
-    name: Windows (.exe Glassy Setup)
+  build-windows-pure-rust:
+    name: Windows Pure-Rust (.exe Dark-Emerald Setup)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install MSYS2 GTK3 & UCRT64 toolchain
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-gtk3
-            mingw-w64-ucrt-x86_64-gtksourceview3
-            mingw-w64-ucrt-x86_64-librsvg
-            mingw-w64-ucrt-x86_64-adwaita-icon-theme
-      - name: Compile Windows bundle & standalone installer
-        shell: msys2 {0}
-        run: |
-          meson setup build/meson-ci --prefix="$(pwd)/build/zt47-ci" --bindir=bin --buildtype=release
-          ninja -C build/meson-ci install
-      - name: Package ZT47-8085-Sim-Installer.exe
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Pure-Rust Workspace Tests
+        run: cargo test --workspace --release
+      - name: Package Pure-Rust ZT47-8085-Sim-Installer.exe
         shell: pwsh
         run: |
-          if (Test-Path build/zt47-ci) {
-            powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1 -BundleDir build/zt47-ci
-          } else {
-            powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1
-          }
+          $env:ZT47_FORCE_MSVC = "1"
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1
       - name: Upload Windows Installer (.exe)
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,8 @@
+[package]
+name = "zt47-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust crash-safe Intel 8085 CPU, flags, watchpoints, and bus trace engine"
+
+[dependencies]
