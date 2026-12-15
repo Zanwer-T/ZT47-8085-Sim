@@ -29,8 +29,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("ZT47 / GNUSim8085 Contributors")]
 [assembly: AssemblyProduct("ZT47-8085-Sim")]
 [assembly: AssemblyCopyright("Copyright (C) 2003-2026 GNUSim8085 & ZT47 Contributors (GPL-2.0+)")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace ZT47Setup
 {
@@ -250,8 +250,8 @@ namespace ZT47Setup
         public bool NoRegistry = false;
         public bool AutoStartElevated = false;
         public bool ExistingInstallDetected = false;
-        public int TotalFilesHint = 2292;
-        public long RequiredBytes = 72000000L;
+        public int TotalFilesHint = 17;
+        public long RequiredBytes = 6800000L;
 
         public static string DefaultUserDir()
         {
@@ -269,8 +269,8 @@ namespace ZT47Setup
     internal static class InstallerEngine
     {
         public const string AppName = "ZT47-8085-Sim";
-        public const string AppVersion = "1.4.1";
-        public const string AppUserModelId = "ZT47.Simulator.Studio.v3";
+        public const string AppVersion = "1.5.0";
+        public const string AppUserModelId = "ZT47.Simulator.PureRust.v15";
         public const string Publisher = "ZT47 / GNUSim8085 Contributors";
         public const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ZT47-8085-Sim";
         public const string ProgId = "ZT47-8085-Sim.asm";
@@ -755,9 +755,10 @@ namespace ZT47Setup
                             totalExtractedBytes += fileSize;
                             extractedCount++;
 
-                            if (progress != null && (extractedCount % 20 == 0 || extractedCount == 1 || extractedCount == expectedTotal))
+                            int stepMod = expectedTotal <= 80 ? 1 : 20;
+                            if (progress != null && (extractedCount % stepMod == 0 || extractedCount == 1 || extractedCount == expectedTotal))
                             {
-                                int pct = 7 + (int)Math.Min(82.0, (extractedCount * 82.0) / expectedTotal);
+                                int pct = 7 + (int)Math.Min(82.0, (extractedCount * 82.0) / Math.Max(1, expectedTotal));
                                 progress(pct, extractedCount, expectedTotal, rel);
                             }
                             return NativeMethods.FILEOP_DOIT;
@@ -813,25 +814,27 @@ namespace ZT47Setup
             string appExePath = System.IO.Path.Combine(installDir, @"bin\ZT47-Simulator.exe");
             string userGuidePath = System.IO.Path.Combine(installDir, @"share\doc\gnusim8085\help\userguide.htm");
 
-            // Install fresh primary GUI binary name (bin\ZT47-Simulator.exe) alongside bin\ZT47-8085-Sim.exe so Explorer's in-RAM SystemImageList never matches any pre-update path
+            // Ensure primary pure-Rust binary bin\ZT47-Simulator.exe is active and timestamp-refreshed
             try
             {
-                if (File.Exists(legacyExePath))
+                if (File.Exists(appExePath))
+                {
+                    File.SetLastWriteTimeUtc(appExePath, DateTime.UtcNow);
+                }
+                else if (File.Exists(legacyExePath))
                 {
                     File.SetLastWriteTimeUtc(legacyExePath, DateTime.UtcNow);
                     File.Copy(legacyExePath, appExePath, true);
                     File.SetLastWriteTimeUtc(appExePath, DateTime.UtcNow);
                     installedFiles.Add(@"bin\ZT47-Simulator.exe");
                 }
-                else
+                string oldJsonManifest = System.IO.Path.Combine(installDir, "install-manifest.json");
+                if (File.Exists(oldJsonManifest))
                 {
-                    appExePath = legacyExePath;
+                    try { File.Delete(oldJsonManifest); } catch { }
                 }
             }
-            catch
-            {
-                appExePath = legacyExePath;
-            }
+            catch { }
             try
             {
                 string iconsDir = System.IO.Path.Combine(installDir, @"share\icons");
@@ -934,6 +937,16 @@ namespace ZT47Setup
                         uk.SetValue("EstimatedSize", sizeKb, RegistryValueKind.DWord);
                     }
                 }
+
+                try
+                {
+                    using (RegistryKey gpuKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences"))
+                    {
+                        if (gpuKey != null)
+                            gpuKey.SetValue(appExePath, "GpuPreference=1;", RegistryValueKind.String);
+                    }
+                }
+                catch { }
 
                 if (opts.AssociateAsm)
                     RegisterFileAssociation(rootKey, appExePath, freshIconPath);
@@ -1530,7 +1543,7 @@ namespace ZT47Setup
             };
             verBadge.Child = new TextBlock
             {
-                Text = "v1.4.1 • x64",
+                Text = "v1.5.0 • x64",
                 Foreground = new SolidColorBrush(Color.FromRgb(167, 243, 208)),
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 10.5,
@@ -1866,7 +1879,7 @@ namespace ZT47Setup
             });
             header.Children.Add(new TextBlock
             {
-                Text = "Install the Intel 8085 microprocessor simulator, macro assembler, and live debugger.",
+                Text = "Install ZT47-8085-Sim v1.5.0 — Pure-Rust Intel 8085 Studio, toggleable Vim Mode, 25 themes, two-pass macro assembler & live bus debugger.",
                 Foreground = new SolidColorBrush(Color.FromArgb(195, 209, 250, 229)),
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 12,
@@ -2712,7 +2725,7 @@ namespace ZT47Setup
             });
             sp.Children.Add(new TextBlock
             {
-                Text = "All simulator binaries, GTK3 runtime libraries, themes, examples, and offline documentation have been installed.",
+                Text = "All pure-Rust simulator binaries, 25 themes, 8085 example programs, and offline documentation have been installed.",
                 Foreground = new SolidColorBrush(Color.FromArgb(190, 209, 250, 229)),
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize = 12,
@@ -3421,7 +3434,7 @@ namespace ZT47Setup
             if (showHelp)
             {
                 MessageBox.Show(
-                    "ZT47-8085-Sim Glass Setup (v1.4.1)\n\n" +
+                    "ZT47-8085-Sim Glass Setup (v1.5.0)\n\n" +
                     "CLI Switches:\n" +
                     "  /S, /SILENT, /QUIET   Unattended silent installation\n" +
                     "  /DIR=\"<path>\"         Custom destination folder\n" +

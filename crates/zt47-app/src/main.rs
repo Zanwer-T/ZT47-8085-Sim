@@ -176,10 +176,56 @@ struct Zt47StudioApp {
     bench_report_path: Option<PathBuf>,
 }
 
+fn install_native_system_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+
+    let prop_candidates = [
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    for path in prop_candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert(
+                "zt47_sys_prop".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+                fam.insert(0, "zt47_sys_prop".to_owned());
+            }
+            break;
+        }
+    }
+
+    let mono_candidates = [
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "C:\\Windows\\Fonts\\CascadiaMono.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ];
+    for path in mono_candidates {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert(
+                "zt47_sys_mono".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+                fam.insert(0, "zt47_sys_mono".to_owned());
+            }
+            break;
+        }
+    }
+
+    ctx.set_fonts(fonts);
+}
+
 impl Zt47StudioApp {
     fn new(cc: &eframe::CreationContext<'_>, startup_file: Option<PathBuf>) -> Self {
         cc.egui_ctx
             .options_mut(|opt| opt.zoom_with_keyboard = false);
+        install_native_system_fonts(&cc.egui_ctx);
 
         let prefs = AppPreferences::load();
         let os_prefers_dark = detect_os_dark_mode();

@@ -345,46 +345,46 @@ impl ThemeId {
                 caption_fg: 0x00ff66,
                 caption_border: 0x00c853,
             },
-            // --- Top 10 Famous Themes (exact hex match to `src/gui-theme.c`) ---
+            // One Dark Pro..Night Owl (high-contrast selection_bg / selection_fg >= 6.5:1)
             ThemeId::OneDarkPro => make_studio_palette(
                 true, 0x21252b, 0x282c34, 0x2c313c, 0x21252b, 0x5c6370, 0xabb2bf, 0x3e4451,
-                0x61afef, 0x528bff, 0xffffff, 0x323846, 0xe5ecf7, 0x2c313c, 0xe06c75,
+                0x61afef, 0x264f78, 0xffffff, 0x323846, 0xe5ecf7, 0x2c313c, 0xe06c75,
             ),
             ThemeId::Dracula => make_studio_palette(
                 true, 0x21222c, 0x282a36, 0x343746, 0x21222c, 0x6272a4, 0xf8f8f2, 0x44475a,
-                0xbd93f9, 0xbd93f9, 0x21222c, 0x44475a, 0xf8f8f2, 0x343746, 0xff5555,
+                0xbd93f9, 0xbd93f9, 0x191a21, 0x44475a, 0xf8f8f2, 0x343746, 0xff5555,
             ),
             ThemeId::TokyoNight => make_studio_palette(
                 true, 0x16161e, 0x1a1b26, 0x24283b, 0x16161e, 0x565f89, 0xc0caf5, 0x2f3549,
-                0x7aa2f7, 0x3d59a1, 0xffffff, 0x283457, 0xc0caf5, 0x24283b, 0xf7768e,
+                0x7aa2f7, 0x2e4a8a, 0xffffff, 0x283457, 0xc0caf5, 0x24283b, 0xf7768e,
             ),
             ThemeId::Catppuccin => make_studio_palette(
                 true, 0x181825, 0x1e1e2e, 0x2a2b3d, 0x181825, 0x6c7086, 0xcdd6f4, 0x45475a,
-                0xcba6f7, 0x89b4fa, 0x181825, 0x313244, 0xcdd6f4, 0x2a2b3d, 0xf38ba8,
+                0xcba6f7, 0x89b4fa, 0x11111b, 0x313244, 0xcdd6f4, 0x2a2b3d, 0xf38ba8,
             ),
             ThemeId::GitHubTheme => make_studio_palette(
                 true, 0x0d1117, 0x0d1117, 0x161b22, 0x0d1117, 0x6e7681, 0xe6edf3, 0x30363d,
-                0x58a6ff, 0x1f6feb, 0xffffff, 0x1c3c6b, 0xe6edf3, 0x161b22, 0xff7b72,
+                0x58a6ff, 0x164e9e, 0xffffff, 0x1c3c6b, 0xe6edf3, 0x161b22, 0xff7b72,
             ),
             ThemeId::Gruvbox => make_studio_palette(
                 true, 0x282828, 0x1d2021, 0x212324, 0x282828, 0xbdae93, 0xebdbb2, 0x665c54,
-                0xfabd2f, 0x665c54, 0xfff8e3, 0x504945, 0xfbf1c7, 0x32302f, 0xfb4934,
+                0xfabd2f, 0x574e47, 0xfff8e3, 0x504945, 0xfbf1c7, 0x32302f, 0xfb4934,
             ),
             ThemeId::Nord => make_studio_palette(
                 true, 0x283040, 0x1e2430, 0x212836, 0x283040, 0xa5b4cb, 0xeceff4, 0x596b88,
-                0x88c0d0, 0x3b5b8c, 0xffffff, 0x334d66, 0xeff8ff, 0x2f3b4f, 0xff9ea8,
+                0x88c0d0, 0x324f7a, 0xffffff, 0x334d66, 0xeff8ff, 0x2f3b4f, 0xff9ea8,
             ),
             ThemeId::MonokaiPro => make_studio_palette(
                 true, 0x221f22, 0x2d2a2e, 0x383539, 0x221f22, 0x727072, 0xfcfcfa, 0x5b595c,
-                0xffd866, 0xffd866, 0x221f22, 0x49464b, 0xfcfcfa, 0x383539, 0xff6188,
+                0xffd866, 0xffd866, 0x19171a, 0x49464b, 0xfcfcfa, 0x383539, 0xff6188,
             ),
             ThemeId::SolarizedDark => make_studio_palette(
                 true, 0x00212b, 0x002b36, 0x073642, 0x00212b, 0x586e75, 0x93a1a1, 0x1b4b59,
-                0x268bd2, 0x268bd2, 0xfdf6e3, 0x073642, 0xfdf6e3, 0x073642, 0xdc322f,
+                0x268bd2, 0x13537e, 0xfdf6e3, 0x073642, 0xfdf6e3, 0x073642, 0xdc322f,
             ),
             ThemeId::NightOwl => make_studio_palette(
                 true, 0x01111d, 0x011627, 0x0b253a, 0x01111d, 0x4b6479, 0xd6deeb, 0x1d3b53,
-                0x82aaff, 0x1d3b53, 0xffffff, 0x1d3b53, 0xd6deeb, 0x0b253a, 0xef5350,
+                0x82aaff, 0x234d70, 0xffffff, 0x1d3b53, 0xd6deeb, 0x0b253a, 0xef5350,
             ),
             // --- 10 Studio Presets (exact hex match to `src/gui-theme.c`) ---
             ThemeId::MidnightBlue => make_studio_palette(
@@ -401,11 +401,11 @@ impl ThemeId {
             ),
             ThemeId::Forest => make_studio_palette(
                 true, 0x203027, 0x141f18, 0x17241c, 0x203027, 0xa7beac, 0xe6f2e8, 0x597966,
-                0xa8dea9, 0x376246, 0xffffff, 0x3a5441, 0xedfbe7, 0x2b3e31, 0xffb4ab,
+                0xa8dea9, 0x2c593d, 0xffffff, 0x3a5441, 0xedfbe7, 0x2b3e31, 0xffb4ab,
             ),
             ThemeId::Plum => make_studio_palette(
                 true, 0x31243d, 0x211829, 0x261b30, 0x31243d, 0xbeabd0, 0xf4eafa, 0x805f90,
-                0xe3baff, 0x645080, 0xffffff, 0x54345f, 0xffeaff, 0x3e2f48, 0xffb4be,
+                0xe3baff, 0x574173, 0xffffff, 0x54345f, 0xffeaff, 0x3e2f48, 0xffb4be,
             ),
             ThemeId::Rosewood => make_studio_palette(
                 false, 0xf3e0dc, 0xfff2ef, 0xfff6f4, 0xf3e0dc, 0x73505b, 0x4a2e37, 0x9f6972,
@@ -413,15 +413,15 @@ impl ThemeId {
             ),
             ThemeId::Arctic => make_studio_palette(
                 false, 0xdfedf5, 0xf4fbff, 0xf8fcff, 0xdfedf5, 0x486478, 0x1f3b52, 0x6d8eaa,
-                0x18587d, 0x266084, 0xffffff, 0xc4e1ee, 0x193b4f, 0xe4f0f8, 0x982735,
+                0x18587d, 0x1f5678, 0xffffff, 0xc4e1ee, 0x193b4f, 0xe4f0f8, 0x982735,
             ),
             ThemeId::Coffee => make_studio_palette(
                 true, 0x342725, 0x241b1a, 0x2a201e, 0x342725, 0xc6aba1, 0xf7ede4, 0x917168,
-                0xf3b99d, 0x735044, 0xfff5ee, 0x633f35, 0xfff2e8, 0x463631, 0xffb7b4,
+                0xf3b99d, 0x69463b, 0xfff5ee, 0x633f35, 0xfff2e8, 0x463631, 0xffb7b4,
             ),
             ThemeId::PhosphorGreen => make_studio_palette(
                 true, 0x132419, 0x0c1610, 0x0f1c14, 0x132419, 0x74c989, 0x9ef7b2, 0x3a754d,
-                0x6dff9e, 0x23693c, 0xf2fff5, 0x204a30, 0xe4ffea, 0x183222, 0xff9c9c,
+                0x6dff9e, 0x1d5c33, 0xf2fff5, 0x204a30, 0xe4ffea, 0x183222, 0xff9c9c,
             ),
             ThemeId::PaperSepia => make_studio_palette(
                 false, 0xefe7d6, 0xfbf7ef, 0xfdfaf4, 0xefe7d6, 0x5f5140, 0x2c241b, 0x9c896d,
@@ -515,6 +515,8 @@ pub fn apply_palette_to_egui(ctx: &egui::Context, p: &ThemePalette) {
 
     v.selection.bg_fill = p.selection_bg;
     v.selection.stroke = Stroke::new(1.0_f32, p.selection_fg);
+    v.text_cursor.stroke = Stroke::new(2.0_f32, p.accent);
+    v.text_cursor.preview = false;
 
     v.window_stroke = Stroke::new(1.0_f32, p.border);
     v.window_corner_radius = CornerRadius::same(7);
@@ -588,5 +590,36 @@ mod tests {
         assert_eq!(hc.fg, Color32::from_rgb(0x39, 0xff, 0x7a));
         assert_eq!(hc.accent, Color32::from_rgb(0x00, 0xff, 0x66));
         assert_eq!(hc.selection_fg, Color32::BLACK);
+
+        // Verify high WCAG text selection contrast (>= 6.0:1) across ALL 25 themes!
+        fn rel_lum(c: Color32) -> f64 {
+            let chan = |u: u8| -> f64 {
+                let s = (u as f64) / 255.0;
+                if s <= 0.03928 {
+                    s / 12.92
+                } else {
+                    ((s + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * chan(c.r()) + 0.7152 * chan(c.g()) + 0.0722 * chan(c.b())
+        }
+
+        for th in ThemeId::ALL {
+            for os_dark in [false, true] {
+                let p = th.palette(os_dark);
+                let l1 = rel_lum(p.selection_bg);
+                let l2 = rel_lum(p.selection_fg);
+                let ratio = (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05);
+                assert!(
+                    ratio >= 6.0,
+                    "Theme {:?} (os_dark={}) has insufficient selection contrast {:.2}:1 (bg={:?}, fg={:?})",
+                    th,
+                    os_dark,
+                    ratio,
+                    p.selection_bg,
+                    p.selection_fg
+                );
+            }
+        }
     }
 }

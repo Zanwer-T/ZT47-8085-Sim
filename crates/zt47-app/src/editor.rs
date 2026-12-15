@@ -45,21 +45,74 @@ fn merge_vim_outcome(dst: &mut VimStepOutcome, step: VimStepOutcome) {
     }
 }
 
+fn clamp_to_char_boundary(text: &str, mut idx: usize) -> usize {
+    idx = idx.min(text.len());
+    while idx > 0 && !text.is_char_boundary(idx) {
+        idx -= 1;
+    }
+    idx
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_span_with_selection(
+    job: &mut LayoutJob,
+    text: &str,
+    start: usize,
+    end: usize,
+    normal_color: Color32,
+    selected_fg: Color32,
+    font_id: &FontId,
+    sel_bytes: Option<(usize, usize)>,
+) {
+    if start >= end {
+        return;
+    }
+    let mk_fmt = |color: Color32| TextFormat {
+        font_id: font_id.clone(),
+        color,
+        ..Default::default()
+    };
+    if let Some((raw_s0, raw_s1)) = sel_bytes {
+        let s0 = clamp_to_char_boundary(text, raw_s0);
+        let s1 = clamp_to_char_boundary(text, raw_s1);
+        if s0 < s1 && start < s1 && end > s0 {
+            let ov_start = start.max(s0);
+            let ov_end = end.min(s1);
+            if start < ov_start {
+                job.append(&text[start..ov_start], 0.0, mk_fmt(normal_color));
+            }
+            if ov_start < ov_end {
+                job.append(&text[ov_start..ov_end], 0.0, mk_fmt(selected_fg));
+            }
+            if ov_end < end {
+                job.append(&text[ov_end..end], 0.0, mk_fmt(normal_color));
+            }
+            return;
+        }
+    }
+    job.append(&text[start..end], 0.0, mk_fmt(normal_color));
+}
+
+#[allow(dead_code)]
 pub fn build_8085_layout_job(
     text: &str,
     font_size: f32,
     wrap_width: f32,
     palette: &ThemePalette,
 ) -> LayoutJob {
+    build_8085_layout_job_selected(text, font_size, wrap_width, palette, None)
+}
+
+pub fn build_8085_layout_job_selected(
+    text: &str,
+    font_size: f32,
+    wrap_width: f32,
+    palette: &ThemePalette,
+    selected_byte_range: Option<(usize, usize)>,
+) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap_width;
     let font_id = FontId::new(font_size, FontFamily::Monospace);
-
-    let fmt = |color: Color32| TextFormat {
-        font_id: font_id.clone(),
-        color,
-        ..Default::default()
-    };
 
     let bytes = text.as_bytes();
     let len = bytes.len();
@@ -72,7 +125,16 @@ pub fn build_8085_layout_job(
 
         // Newline
         if b == b'\n' {
-            job.append("\n", 0.0, fmt(palette.fg));
+            append_span_with_selection(
+                &mut job,
+                text,
+                i,
+                i + 1,
+                palette.fg,
+                palette.selection_fg,
+                &font_id,
+                selected_byte_range,
+            );
             i += 1;
             at_line_start = true;
             seen_mnemonic_on_line = false;
@@ -85,7 +147,16 @@ pub fn build_8085_layout_job(
             while i < len && bytes[i] != b'\n' && bytes[i].is_ascii_whitespace() {
                 i += 1;
             }
-            job.append(&text[start..i], 0.0, fmt(palette.fg));
+            append_span_with_selection(
+                &mut job,
+                text,
+                start,
+                i,
+                palette.fg,
+                palette.selection_fg,
+                &font_id,
+                selected_byte_range,
+            );
             continue;
         }
 
@@ -101,7 +172,16 @@ pub fn build_8085_layout_job(
             } else {
                 palette.syntax_comment
             };
-            job.append(slice, 0.0, fmt(color));
+            append_span_with_selection(
+                &mut job,
+                text,
+                start,
+                i,
+                color,
+                palette.selection_fg,
+                &font_id,
+                selected_byte_range,
+            );
             continue;
         }
 
@@ -122,14 +202,32 @@ pub fn build_8085_layout_job(
                 }
                 i += 1;
             }
-            job.append(&text[start..i], 0.0, fmt(palette.syntax_number));
+            append_span_with_selection(
+                &mut job,
+                text,
+                start,
+                i,
+                palette.syntax_number,
+                palette.selection_fg,
+                &font_id,
+                selected_byte_range,
+            );
             at_line_start = false;
             continue;
         }
 
         // Punctuation / operators
         if matches!(b, b',' | b'+' | b'-' | b':') {
-            job.append(&text[i..i + 1], 0.0, fmt(palette.muted_fg));
+            append_span_with_selection(
+                &mut job,
+                text,
+                i,
+                i + 1,
+                palette.muted_fg,
+                palette.selection_fg,
+                &font_id,
+                selected_byte_range,
+            );
             i += 1;
             continue;
         }
@@ -166,7 +264,16 @@ pub fn build_8085_layout_job(
             palette.fg
         };
 
-        job.append(word, 0.0, fmt(color));
+        append_span_with_selection(
+            &mut job,
+            text,
+            start,
+            i,
+            color,
+            palette.selection_fg,
+            &font_id,
+            selected_byte_range,
+        );
         at_line_start = false;
     }
 
@@ -698,11 +805,40 @@ pub fn show_assembly_editor(
                         }
                     }
 
-                    // 2. Main Assembly Code Surface with full-line active PC execution trace highlight
+                    // 2. Main Assembly Code Surface with high-contrast selected-token rendering & active PC trace bar
                     let editor_w = ui.available_width().max(520.0);
                     let pal_copy = *palette;
+
+                    // Pre-fetch current selection char range so layouter colors selected tokens with `palette.selection_fg`
+                    let pre_sel_chars: Option<(usize, usize)> =
+                        egui::text_edit::TextEditState::load(ui.ctx(), editor_id)
+                            .and_then(|st| st.cursor.char_range())
+                            .and_then(|cr| {
+                                let a = cr.primary.index.min(cr.secondary.index);
+                                let b = cr.primary.index.max(cr.secondary.index);
+                                (a < b).then_some((a, b))
+                            });
+                    let pre_sel_bytes = pre_sel_chars.map(|(a, b)| {
+                        (
+                            char_index_to_byte_offset(source, a),
+                            char_index_to_byte_offset(source, b),
+                        )
+                    });
+
+                    let source_byte_len = source.len();
                     let mut layouter = |ui: &Ui, string: &str, _wrap_width: f32| {
-                        let job = build_8085_layout_job(string, font_size, f32::INFINITY, &pal_copy);
+                        let sel_b = if string.len() == source_byte_len {
+                            pre_sel_bytes
+                        } else {
+                            None
+                        };
+                        let job = build_8085_layout_job_selected(
+                            string,
+                            font_size,
+                            f32::INFINITY,
+                            &pal_copy,
+                            sel_b,
+                        );
                         ui.fonts(|f| f.layout_job(job))
                     };
 
@@ -733,6 +869,65 @@ pub fn show_assembly_editor(
                     let out = te.show(ui);
                     if out.response.changed() {
                         text_changed = true;
+                    }
+
+                    // Zero-lag live selection sync: if the user dragged/changed selection on THIS frame,
+                    // repaint the selected line spans immediately with `palette.selection_bg` + `palette.selection_fg`!
+                    let post_sel_chars: Option<(usize, usize)> = out.cursor_range.and_then(|cr| {
+                        let a = cr.primary.ccursor.index.min(cr.secondary.ccursor.index);
+                        let b = cr.primary.ccursor.index.max(cr.secondary.ccursor.index);
+                        (a < b).then_some((a, b))
+                    });
+                    if post_sel_chars != pre_sel_chars {
+                        ui.ctx().request_repaint();
+                        if let Some((sel_c0, sel_c1)) = post_sel_chars {
+                            let post_sel_bytes = Some((
+                                char_index_to_byte_offset(source, sel_c0),
+                                char_index_to_byte_offset(source, sel_c1),
+                            ));
+                            let fresh_galley = ui.fonts(|f| {
+                                f.layout_job(build_8085_layout_job_selected(
+                                    source,
+                                    font_size,
+                                    f32::INFINITY,
+                                    &pal_copy,
+                                    post_sel_bytes,
+                                ))
+                            });
+                            let chars_now: Vec<char> = source.chars().collect();
+                            let lbounds = line_bounds(&chars_now);
+                            let (ln_start, _) =
+                                pos_to_line_col(&lbounds, sel_c0.min(chars_now.len()));
+                            let (ln_end, _) =
+                                pos_to_line_col(&lbounds, sel_c1.min(chars_now.len()));
+                            let clipped = ui.painter().with_clip_rect(out.text_clip_rect);
+                            for ln_idx in ln_start..=ln_end.min(lbounds.len().saturating_sub(1)) {
+                                let row_c0 = lbounds[ln_idx].0.max(sel_c0);
+                                let row_c1 = lbounds[ln_idx].1.min(sel_c1);
+                                let p0 = fresh_galley
+                                    .pos_from_cursor(&fresh_galley.from_ccursor(CCursor::new(row_c0)));
+                                let p1 = fresh_galley
+                                    .pos_from_cursor(&fresh_galley.from_ccursor(CCursor::new(row_c1)));
+                                let extra_nl = if ln_idx < ln_end && sel_c1 > lbounds[ln_idx].1 {
+                                    glyph_width * 0.5
+                                } else {
+                                    0.0
+                                };
+                                let span_rect = Rect::from_min_max(
+                                    out.galley_pos + p0.min.to_vec2(),
+                                    Pos2::new(
+                                        out.galley_pos.x + p1.max.x + extra_nl,
+                                        out.galley_pos.y + p0.max.y.max(p1.max.y),
+                                    ),
+                                );
+                                if span_rect.width() > 0.5 {
+                                    clipped.rect_filled(span_rect, 0.0, palette.selection_bg);
+                                    clipped
+                                        .with_clip_rect(span_rect.intersect(out.text_clip_rect))
+                                        .galley(out.galley_pos, fresh_galley.clone(), palette.fg);
+                                }
+                            }
+                        }
                     }
 
                     // Sync mouse click / drag selection with Vim state seamlessly (`set mouse=a`)
@@ -835,5 +1030,43 @@ pub fn show_assembly_editor(
         cursor_col,
         cursor_char_idx,
         vim_outcome,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::themes::ThemeId;
+
+    #[test]
+    fn verify_selected_tokens_use_high_contrast_selection_fg() {
+        let code = ";<Program title>\n\njmp start\n\n;data\n\nstart: nop\nhlt\n";
+        let sel_start = code.find("jmp").unwrap();
+        let sel_end = code.find("hlt").unwrap() + 3;
+
+        for theme in ThemeId::ALL {
+            let pal = theme.palette(false);
+            let job = build_8085_layout_job_selected(
+                code,
+                14.0,
+                f32::INFINITY,
+                &pal,
+                Some((sel_start, sel_end)),
+            );
+
+            // Every section inside [sel_start..sel_end] MUST use `pal.selection_fg`!
+            for sec in &job.sections {
+                if sec.byte_range.start >= sel_start && sec.byte_range.end <= sel_end {
+                    assert_eq!(
+                        sec.format.color, pal.selection_fg,
+                        "Theme {:?}: selected token {:?} did not use selection_fg!",
+                        theme,
+                        &code[sec.byte_range.clone()]
+                    );
+                } else if sec.byte_range.end <= sel_start && code[sec.byte_range.clone()].starts_with(';') {
+                    assert_eq!(sec.format.color, pal.syntax_comment);
+                }
+            }
+        }
     }
 }

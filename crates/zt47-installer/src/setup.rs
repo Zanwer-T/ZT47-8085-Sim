@@ -626,7 +626,7 @@ impl SetupWizardApp {
         ui.add_space(3.0);
         ui.label(
             RichText::new(
-                "Install the Intel 8085 microprocessor simulator, macro assembler, and live debugger.",
+                "Install ZT47-8085-Sim v1.5.0 — Pure-Rust Intel 8085 Studio, toggleable Vim Mode, 25 themes, two-pass macro assembler & live bus debugger.",
             )
             .size(12.2)
             .color(TEXT_MUTED),

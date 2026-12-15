@@ -27,8 +27,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("ZT47 / GNUSim8085 Contributors")]
 [assembly: AssemblyProduct("ZT47-8085-Sim")]
 [assembly: AssemblyCopyright("Copyright (C) 2003-2026 GNUSim8085 & ZT47 Contributors (GPL-2.0+)")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace ZT47Uninstaller
 {
@@ -336,6 +336,15 @@ namespace ZT47Uninstaller
             if (progress != null) progress(20, "Cleaning Windows registry entries...");
             RegistryKey rootKey = cfg.AllUsers ? Registry.LocalMachine : Registry.CurrentUser;
             try { rootKey.DeleteSubKeyTree(UninstallKeyPath, false); } catch { }
+            try
+            {
+                using (RegistryKey gpuKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences", true))
+                {
+                    if (gpuKey != null)
+                        gpuKey.DeleteValue(System.IO.Path.Combine(cfg.InstallDir, @"bin\ZT47-Simulator.exe"), false);
+                }
+            }
+            catch { }
 
             if (cfg.FileAssoc)
                 RemoveFileAssociation(rootKey);
@@ -361,9 +370,10 @@ namespace ZT47Uninstaller
                     if (!full.StartsWith(baseWithSlash, StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    if (i % 35 == 0 && progress != null)
+                    int stepMod = Math.Max(1, total / 25);
+                    if (i % stepMod == 0 && progress != null)
                     {
-                        int pct = 25 + (int)((i * 67.0) / total);
+                        int pct = 25 + (int)((i * 67.0) / Math.Max(1, total));
                         progress(pct, "Removing " + rel);
                     }
 
@@ -392,6 +402,10 @@ namespace ZT47Uninstaller
 
             string manifestPath = System.IO.Path.Combine(cfg.InstallDir, "install-manifest.ini");
             try { if (File.Exists(manifestPath)) File.Delete(manifestPath); } catch { }
+            string jsonManifestPath = System.IO.Path.Combine(cfg.InstallDir, "install-manifest.json");
+            try { if (File.Exists(jsonManifestPath)) File.Delete(jsonManifestPath); } catch { }
+            string legacyIco = System.IO.Path.Combine(cfg.InstallDir, @"share\icons\zt47-logo.ico");
+            try { if (File.Exists(legacyIco)) File.Delete(legacyIco); } catch { }
 
             if (progress != null) progress(94, "Removing empty application folders...");
             List<string> sortedDirs = new List<string>(dirsToClean);

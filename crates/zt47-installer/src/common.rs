@@ -73,6 +73,44 @@ pub fn apply_emerald_wizard_theme(ctx: &egui::Context) {
     style.spacing.scroll.bar_width = 7.0;
     style.visuals = v;
     ctx.set_style(style);
+
+    // Load crisp native OS proportional & monospace fonts (with built-in fallback for Unicode symbols)
+    let mut fonts = egui::FontDefinitions::default();
+    for path in [
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ] {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert(
+                "zt47_wiz_prop".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            if let Some(fam) = fonts.families.get_mut(&FontFamily::Proportional) {
+                fam.insert(0, "zt47_wiz_prop".to_owned());
+            }
+            break;
+        }
+    }
+    for path in [
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ] {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts.font_data.insert(
+                "zt47_wiz_mono".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            if let Some(fam) = fonts.families.get_mut(&FontFamily::Monospace) {
+                fam.insert(0, "zt47_wiz_mono".to_owned());
+            }
+            break;
+        }
+    }
+    ctx.set_fonts(fonts);
 }
 
 /// Paint the translucent dark-emerald glass canvas, soft drifting aurora glow orbs,
