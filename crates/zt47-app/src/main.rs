@@ -390,7 +390,7 @@ impl Zt47StudioApp {
         self.sim_state = SimState::Idle;
         self.active_tab = InspectorTab::Memory;
         self.mem_view.focus_address(0x2050);
-        self.mem_view.goto_input = "2050h".to_string();
+        self.mem_view.goto_input.clear();
         self.mem_view.selected_addr = 0x2050;
         self.mem_view.active_edit = Some((0x2050, CellEditColumn::Hex));
         self.mem_view.edit_buffer = "00".to_string();
@@ -2201,7 +2201,11 @@ impl Zt47StudioApp {
                         egui::TextEdit::multiline(&mut self.bulk_modal.data_input)
                             .desired_rows(5)
                             .desired_width(f32::INFINITY)
-                            .hint_text(hint)
+                            .hint_text(
+                                RichText::new(hint)
+                                    .font(FontId::new(13.0, FontFamily::Monospace))
+                                    .color(blend(palette.editor_bg, palette.fg, 0.44)),
+                            )
                             .font(FontId::new(13.0, FontFamily::Monospace)),
                     );
 
@@ -3479,7 +3483,11 @@ impl eframe::App for Zt47StudioApp {
                                         .vertical_align(egui::Align::Center)
                                         .desired_width((ui.available_width() - 50.0).max(80.0))
                                         .font(FontId::new(12.5, FontFamily::Monospace))
-                                        .hint_text(hint),
+                                        .hint_text(
+                                            RichText::new(hint)
+                                                .font(FontId::new(12.5, FontFamily::Monospace))
+                                                .color(blend(palette.editor_bg, palette.fg, 0.44)),
+                                        ),
                                 );
                                 if self.focus_vim_cmd_next_frame {
                                     self.focus_vim_cmd_next_frame = false;

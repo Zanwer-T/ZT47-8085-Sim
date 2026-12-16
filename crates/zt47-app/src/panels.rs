@@ -107,6 +107,8 @@ pub fn styled_singleline_edit(
 
     let prev_sel_stroke = ui.visuals().selection.stroke;
     ui.visuals_mut().selection.stroke = Stroke::new(1.4_f32, palette.accent);
+    let hint_color = blend(palette.editor_bg, palette.fg, 0.44);
+    let font_for_hint = font_id.clone();
 
     let mut te = egui::TextEdit::singleline(text)
         .id(id)
@@ -119,7 +121,7 @@ pub fn styled_singleline_edit(
         .clip_text(true)
         .layouter(&mut layouter);
     if !hint.is_empty() {
-        te = te.hint_text(hint);
+        te = te.hint_text(RichText::new(hint).font(font_for_hint).color(hint_color));
     }
 
     let out = te.show(ui);
