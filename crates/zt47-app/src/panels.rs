@@ -61,12 +61,10 @@ pub fn styled_singleline_edit(
     let pre_sel_bytes =
         pre_sel_chars.map(|(a, b)| (char_to_byte(text, a), char_to_byte(text, b)));
     let expected_len = text.len();
-    let normal_fg = if !enabled {
-        blend(palette.editor_bg, palette.fg, 0.36)
-    } else if has_focus {
-        blend(palette.editor_bg, palette.fg, 0.72)
+    let normal_fg = if enabled {
+        palette.fg
     } else {
-        blend(palette.editor_bg, palette.fg, 0.56)
+        blend(palette.editor_bg, palette.fg, 0.36)
     };
     let sel_fg = palette.selection_fg;
     let font_for_layout = font_id.clone();
@@ -212,7 +210,6 @@ impl Default for MemoryViewState {
 impl MemoryViewState {
     pub fn focus_address(&mut self, addr: u16) {
         self.selected_addr = addr;
-        self.goto_input = format!("{:04X}h", addr);
         self.goto_error = None;
         self.scroll_to_row = Some(addr as usize);
         self.active_edit = None;
@@ -260,7 +257,7 @@ impl Default for KeypadState {
             selected_idx: 42, // MOV by default
             arg1: "A".to_string(),
             arg2: "B".to_string(),
-            imm_text: "00h".to_string(),
+            imm_text: String::new(),
             label_prefix: String::new(),
         }
     }
@@ -279,12 +276,12 @@ pub struct QuickPokeState {
 impl Default for QuickPokeState {
     fn default() -> Self {
         Self {
-            dec_input: "0".to_string(),
-            hex_input: "0".to_string(),
+            dec_input: String::new(),
+            hex_input: String::new(),
             io_spin_port: 0,
-            io_val_input: "0".to_string(),
+            io_val_input: String::new(),
             mem_spin_addr: 0,
-            mem_val_input: "0".to_string(),
+            mem_val_input: String::new(),
         }
     }
 }
@@ -816,7 +813,7 @@ pub fn show_cpu_inspector(
                                         col_u,
                                         24.0,
                                         FontId::new(12.0, FontFamily::Monospace),
-                                        "",
+                                        "0",
                                         6,
                                         palette,
                                         false,
@@ -825,7 +822,12 @@ pub fn show_cpu_inspector(
                                         || (d_resp.lost_focus()
                                             && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                                     {
-                                        if let Ok(v) = quick_poke.dec_input.trim().parse::<u32>() {
+                                        let src = if quick_poke.dec_input.trim().is_empty() {
+                                            "0"
+                                        } else {
+                                            quick_poke.dec_input.trim()
+                                        };
+                                        if let Ok(v) = src.parse::<u32>() {
                                             quick_poke.hex_input = format!("{:X}", v);
                                         }
                                     }
@@ -840,7 +842,7 @@ pub fn show_cpu_inspector(
                                         col_u,
                                         24.0,
                                         FontId::new(12.0, FontFamily::Monospace),
-                                        "",
+                                        "00",
                                         6,
                                         palette,
                                         false,
@@ -849,9 +851,12 @@ pub fn show_cpu_inspector(
                                         || (h_resp.lost_focus()
                                             && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                                     {
-                                        let cleaned = quick_poke
-                                            .hex_input
-                                            .trim()
+                                        let raw = if quick_poke.hex_input.trim().is_empty() {
+                                            "0"
+                                        } else {
+                                            quick_poke.hex_input.trim()
+                                        };
+                                        let cleaned = raw
                                             .trim_start_matches("0x")
                                             .trim_start_matches("0X")
                                             .trim_end_matches(['h', 'H']);
@@ -872,15 +877,17 @@ pub fn show_cpu_inspector(
                         .show(ui, |ui| {
                             ui.label(RichText::new("I/O Ports").strong().size(11.5));
                             ui.horizontal(|ui| {
+                                ui.spacing_mut().interact_size.y = 24.0;
                                 let spin = ui.add(
                                     egui::DragValue::new(&mut quick_poke.io_spin_port)
                                         .range(0..=255)
                                         .speed(1.0),
                                 );
                                 if spin.changed() {
-                                    quick_poke.io_val_input =
-                                        format!("{:02X}", cpu.io[quick_poke.io_spin_port as usize]);
+                                    quick_poke.io_val_input.clear();
                                 }
+                                let io_hint =
+                                    format!("{:02X}", cpu.io[quick_poke.io_spin_port as usize]);
                                 let io_w = ui.available_width().max(48.0);
                                 styled_singleline_edit(
                                     ui,
@@ -889,7 +896,7 @@ pub fn show_cpu_inspector(
                                     io_w,
                                     24.0,
                                     FontId::new(12.0, FontFamily::Monospace),
-                                    "",
+                                    &io_hint,
                                     6,
                                     palette,
                                     false,
@@ -903,11 +910,16 @@ pub fn show_cpu_inspector(
                                 )
                                 .clicked()
                             {
-                                let parsed = quick_poke
-                                    .io_val_input
-                                    .trim()
+                                let fallback =
+                                    format!("{:02X}", cpu.io[quick_poke.io_spin_port as usize]);
+                                let raw = if quick_poke.io_val_input.trim().is_empty() {
+                                    fallback.as_str()
+                                } else {
+                                    quick_poke.io_val_input.trim()
+                                };
+                                let parsed = raw
                                     .parse::<u8>()
-                                    .or_else(|_| parse_hex_byte(&quick_poke.io_val_input));
+                                    .or_else(|_| parse_hex_byte(raw));
                                 if let Ok(v) = parsed {
                                     cpu.io[quick_poke.io_spin_port as usize] = v;
                                     actions.jump_to_io_port = Some(quick_poke.io_spin_port);
@@ -924,15 +936,17 @@ pub fn show_cpu_inspector(
                         .show(ui, |ui| {
                             ui.label(RichText::new("Memory").strong().size(11.5));
                             ui.horizontal(|ui| {
+                                ui.spacing_mut().interact_size.y = 24.0;
                                 let spin = ui.add(
                                     egui::DragValue::new(&mut quick_poke.mem_spin_addr)
                                         .range(0..=65535)
                                         .speed(1.0),
                                 );
                                 if spin.changed() {
-                                    quick_poke.mem_val_input =
-                                        format!("{:02X}", cpu.peek_mem(quick_poke.mem_spin_addr));
+                                    quick_poke.mem_val_input.clear();
                                 }
+                                let mem_hint =
+                                    format!("{:02X}", cpu.peek_mem(quick_poke.mem_spin_addr));
                                 let mem_w = ui.available_width().max(48.0);
                                 styled_singleline_edit(
                                     ui,
@@ -941,7 +955,7 @@ pub fn show_cpu_inspector(
                                     mem_w,
                                     24.0,
                                     FontId::new(12.0, FontFamily::Monospace),
-                                    "",
+                                    &mem_hint,
                                     6,
                                     palette,
                                     false,
@@ -955,11 +969,16 @@ pub fn show_cpu_inspector(
                                 )
                                 .clicked()
                             {
-                                let parsed = quick_poke
-                                    .mem_val_input
-                                    .trim()
+                                let fallback =
+                                    format!("{:02X}", cpu.peek_mem(quick_poke.mem_spin_addr));
+                                let raw = if quick_poke.mem_val_input.trim().is_empty() {
+                                    fallback.as_str()
+                                } else {
+                                    quick_poke.mem_val_input.trim()
+                                };
+                                let parsed = raw
                                     .parse::<u8>()
-                                    .or_else(|_| parse_hex_byte(&quick_poke.mem_val_input));
+                                    .or_else(|_| parse_hex_byte(raw));
                                 if let Ok(v) = parsed {
                                     cpu.poke_mem(quick_poke.mem_spin_addr, v);
                                     actions.jump_to_memory_addr = Some(quick_poke.mem_spin_addr);
@@ -1187,6 +1206,7 @@ fn show_virtual_memory_tab(
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.spacing_mut().interact_size.y = 26.0;
         ui.label(RichText::new("Address").size(12.5));
+        let mem_addr_hint = format!("{:04X}h", state.selected_addr);
         let input_w = (ui.available_width() - 148.0).max(54.0);
         let edit_resp = styled_singleline_edit(
             ui,
@@ -1195,7 +1215,7 @@ fn show_virtual_memory_tab(
             input_w,
             26.0,
             FontId::new(12.5, FontFamily::Monospace),
-            "0000h",
+            &mem_addr_hint,
             7,
             palette,
             false,
@@ -1209,7 +1229,7 @@ fn show_virtual_memory_tab(
             || (edit_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
         if trigger_go {
             let q = if state.goto_input.trim().is_empty() {
-                "0000h"
+                mem_addr_hint.as_str()
             } else {
                 state.goto_input.trim()
             };
@@ -1548,6 +1568,7 @@ fn show_virtual_io_tab(
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.spacing_mut().interact_size.y = 26.0;
         ui.label(RichText::new("Port").size(12.5));
+        let io_port_hint = format!("{:02X}h", state.selected_port);
         let input_w = (ui.available_width() - 52.0).max(54.0);
         let edit_resp = styled_singleline_edit(
             ui,
@@ -1556,7 +1577,7 @@ fn show_virtual_io_tab(
             input_w,
             26.0,
             FontId::new(12.5, FontFamily::Monospace),
-            "00h",
+            &io_port_hint,
             7,
             palette,
             false,
@@ -1570,14 +1591,13 @@ fn show_virtual_io_tab(
             || (edit_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
         {
             let q = if state.goto_input.trim().is_empty() {
-                "00h"
+                io_port_hint.as_str()
             } else {
                 state.goto_input.trim()
             };
             match parse_hex_byte(q) {
                 Ok(port) => {
                     state.selected_port = port;
-                    state.goto_input = format!("{:02X}h", port);
                     state.scroll_to_row = Some(port as usize);
                     state.goto_error = None;
                 }
@@ -2104,6 +2124,11 @@ fn show_keypad_tab(
     }
 
     if spec.imm != ImmKind::None {
+        let imm_hint = if spec.imm == ImmKind::Imm16 {
+            "0000h"
+        } else {
+            "00h"
+        };
         ui.horizontal(|ui| {
             ui.spacing_mut().interact_size.y = 24.0;
             ui.label("Operand:");
@@ -2114,7 +2139,7 @@ fn show_keypad_tab(
                 126.0,
                 24.0,
                 FontId::new(12.5, FontFamily::Monospace),
-                "",
+                imm_hint,
                 7,
                 palette,
                 false,
@@ -2152,7 +2177,11 @@ fn show_keypad_tab(
     if spec.imm != ImmKind::None {
         let imm = kp.imm_text.trim();
         args.push(if imm.is_empty() {
-            "00h".to_string()
+            if spec.imm == ImmKind::Imm16 {
+                "0000h".to_string()
+            } else {
+                "00h".to_string()
+            }
         } else {
             imm.to_string()
         });

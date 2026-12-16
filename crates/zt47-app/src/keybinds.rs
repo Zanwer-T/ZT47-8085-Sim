@@ -239,7 +239,7 @@ impl Default for AppPreferences {
         Self {
             theme: ThemeId::ZT47,
             font_size: 14.5,
-            load_address_hex: "4200h".to_string(),
+            load_address_hex: String::new(),
             show_side_inspector: true,
             vim_mode: false,
             left_sidebar_width: default_left_width(),
@@ -261,6 +261,9 @@ impl AppPreferences {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(mut prefs) = serde_json::from_str::<Self>(text.trim_start_matches('\u{feff}')) {
                 prefs.font_size = prefs.font_size.clamp(9.0, 38.0);
+                if prefs.load_address_hex.trim().eq_ignore_ascii_case("4200h") {
+                    prefs.load_address_hex.clear();
+                }
                 return prefs;
             }
         }

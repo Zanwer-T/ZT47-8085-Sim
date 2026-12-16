@@ -77,6 +77,7 @@ enum PendingDiscardAction {
 
 struct BulkWriteModal {
     open: bool,
+    default_addr: u16,
     addr_input: String,
     format: BulkMemoryFormat,
     data_input: String,
@@ -86,7 +87,8 @@ impl Default for BulkWriteModal {
     fn default() -> Self {
         Self {
             open: false,
-            addr_input: "0000h".to_string(),
+            default_addr: 0x0000,
+            addr_input: String::new(),
             format: BulkMemoryFormat::Hex,
             data_input: String::new(),
         }
@@ -103,7 +105,7 @@ impl Default for WatchpointsModal {
     fn default() -> Self {
         Self {
             open: false,
-            new_addr_input: "FFFFh".to_string(),
+            new_addr_input: String::new(),
             error: None,
         }
     }
@@ -349,7 +351,7 @@ impl Zt47StudioApp {
         let _ = std::fs::create_dir_all(&out_dir);
         let saved_prefs = self.prefs.clone();
         self.execute_pending_action(PendingDiscardAction::LoadExample(0));
-        self.prefs.load_address_hex = "4200h".to_string();
+        self.prefs.load_address_hex.clear();
         self.prefs.show_side_inspector = true;
         self.prefs.font_size = 14.5;
         self.prefs.left_sidebar_width = 212.0;
@@ -379,7 +381,7 @@ impl Zt47StudioApp {
         let _ = std::fs::create_dir_all(&out_dir);
         let saved_prefs = self.prefs.clone();
         self.execute_pending_action(PendingDiscardAction::LoadExample(0));
-        self.prefs.load_address_hex = "4200h".to_string();
+        self.prefs.load_address_hex.clear();
         self.prefs.theme = ThemeId::Dracula;
         self.prefs.vim_mode = false;
         self.prefs.show_side_inspector = true;
@@ -2160,6 +2162,7 @@ impl Zt47StudioApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().interact_size.y = 25.0;
                         ui.label("Start Address (Hex):");
+                        let bulk_addr_hint = format!("{:04X}h", self.bulk_modal.default_addr);
                         styled_singleline_edit(
                             ui,
                             ui.make_persistent_id("zt47_bulk_start_addr_input"),
@@ -2167,7 +2170,7 @@ impl Zt47StudioApp {
                             96.0,
                             25.0,
                             FontId::new(13.0, FontFamily::Monospace),
-                            "0000h",
+                            &bulk_addr_hint,
                             7,
                             palette,
                             false,
@@ -2209,15 +2212,19 @@ impl Zt47StudioApp {
                             .font(FontId::new(13.0, FontFamily::Monospace)),
                     );
 
-                    let validation =
-                        parse_hex_address(&self.bulk_modal.addr_input).and_then(|sa| {
-                            parse_bulk_memory_data(
-                                sa,
-                                self.bulk_modal.format,
-                                &self.bulk_modal.data_input,
-                            )
-                            .map(|bytes| (sa, bytes))
-                        });
+                    let bulk_addr_str = if self.bulk_modal.addr_input.trim().is_empty() {
+                        format!("{:04X}h", self.bulk_modal.default_addr)
+                    } else {
+                        self.bulk_modal.addr_input.trim().to_string()
+                    };
+                    let validation = parse_hex_address(&bulk_addr_str).and_then(|sa| {
+                        parse_bulk_memory_data(
+                            sa,
+                            self.bulk_modal.format,
+                            &self.bulk_modal.data_input,
+                        )
+                        .map(|bytes| (sa, bytes))
+                    });
 
                     ui.add_space(4.0);
                     match &validation {
@@ -2345,7 +2352,13 @@ impl Zt47StudioApp {
                             self.watchpoints_modal.error = None;
                         }
                         if ui.button("Add Watchpoint").clicked() {
-                            match parse_hex_address(&self.watchpoints_modal.new_addr_input) {
+                            let wp_raw = if self.watchpoints_modal.new_addr_input.trim().is_empty()
+                            {
+                                "FFFFh"
+                            } else {
+                                self.watchpoints_modal.new_addr_input.trim()
+                            };
+                            match parse_hex_address(wp_raw) {
                                 Ok(addr) => {
                                     self.cpu.set_watchpoint_state(addr, WatchpointState::Enabled);
                                     self.watchpoints_modal.error = None;
@@ -3270,7 +3283,7 @@ impl eframe::App for Zt47StudioApp {
                                         146.0,
                                         24.0,
                                         FontId::new(12.5, FontFamily::Proportional),
-                                        "",
+                                        "Search...",
                                         6,
                                         &palette,
                                         false,
@@ -3306,7 +3319,7 @@ impl eframe::App for Zt47StudioApp {
                                         58.0,
                                         24.0,
                                         FontId::new(12.5, FontFamily::Monospace),
-                                        "",
+                                        "1",
                                         6,
                                         &palette,
                                         false,
@@ -3592,7 +3605,8 @@ impl eframe::App for Zt47StudioApp {
 
         // Apply cross-panel actions
         if let Some(addr) = panel_actions.open_bulk_memory_modal {
-            self.bulk_modal.addr_input = format!("{:04X}h", addr);
+            self.bulk_modal.default_addr = addr;
+            self.bulk_modal.addr_input.clear();
             self.bulk_modal.open = true;
         }
         if panel_actions.open_watchpoints_modal {
@@ -3605,7 +3619,6 @@ impl eframe::App for Zt47StudioApp {
         if let Some(port) = panel_actions.jump_to_io_port {
             self.active_tab = InspectorTab::IoPorts;
             self.io_view.selected_port = port;
-            self.io_view.goto_input = format!("{:02X}h", port);
             self.io_view.scroll_to_row = Some(port as usize);
         }
         if let Some(ins_line) = panel_actions.insert_keypad_line {
