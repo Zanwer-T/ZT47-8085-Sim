@@ -644,8 +644,15 @@ pub fn show_assembly_editor(
         .fonts(|f| f.glyph_width(&font_id, 'M'))
         .max(font_size * 0.56);
     let total_lines = source.split('\n').count().max(1);
-    let gutter_digits = total_lines.to_string().len().max(3);
-    let gutter_width = (gutter_digits as f32 * font_size * 0.62) + 34.0;
+    let gutter_digits = total_lines.to_string().len().max(2);
+    let has_markers =
+        !breakpoints.is_empty() || active_pc_line.is_some() || !line_diags.is_empty();
+    let marker_lane = if has_markers {
+        (font_size * 0.92).clamp(13.0, 17.0)
+    } else {
+        4.0
+    };
+    let gutter_width = (marker_lane + (gutter_digits as f32 * glyph_width) + 9.0).ceil();
     let text_margin_y = 6.0f32;
 
     let mut cursor_col = 0usize;
@@ -740,7 +747,7 @@ pub fn show_assembly_editor(
                         .id(editor_id)
                         .code_editor()
                         .frame(false)
-                        .margin(egui::Margin::symmetric(8, text_margin_y as i8))
+                        .margin(egui::Margin::symmetric(6, text_margin_y as i8))
                         .desired_width(f32::INFINITY)
                         .desired_rows(total_lines.max(26))
                         .lock_focus(true)
@@ -796,27 +803,35 @@ pub fn show_assembly_editor(
                                 painter.rect_filled(row_rect, 0.0, palette.trace_bg);
                             }
 
-                            let dot_center =
-                                Pos2::new(gutter_rect.left() + 11.0, row_rect.center().y);
+                            let marker_cx = gutter_rect.left() + (marker_lane * 0.55).max(7.5);
+                            let marker_center = Pos2::new(marker_cx, row_rect.center().y);
                             if has_bp {
+                                let rad = (font_size * 0.28).clamp(3.6, 5.4);
                                 painter.circle_filled(
-                                    dot_center,
-                                    (font_size * 0.30).clamp(3.5, 6.5),
+                                    marker_center,
+                                    rad,
                                     Color32::from_rgb(0xef, 0x44, 0x44),
                                 );
                                 painter.circle_stroke(
-                                    dot_center,
-                                    (font_size * 0.30).clamp(3.5, 6.5),
+                                    marker_center,
+                                    rad,
                                     Stroke::new(1.0_f32, Color32::WHITE),
                                 );
-                            }
-
-                            if is_pc {
+                                if is_pc {
+                                    painter.text(
+                                        Pos2::new(marker_cx + 0.5, row_rect.center().y),
+                                        egui::Align2::CENTER_CENTER,
+                                        "\u{25b6}",
+                                        FontId::new(font_size * 0.52, FontFamily::Proportional),
+                                        Color32::WHITE,
+                                    );
+                                }
+                            } else if is_pc {
                                 painter.text(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
+                                    marker_center,
                                     egui::Align2::CENTER_CENTER,
                                     "\u{25b6}",
-                                    FontId::new(font_size * 0.78, FontFamily::Proportional),
+                                    FontId::new(font_size * 0.74, FontFamily::Proportional),
                                     palette.accent,
                                 );
                             } else if let Some(d) = diag {
@@ -826,15 +841,15 @@ pub fn show_assembly_editor(
                                     ("!", palette.warning)
                                 };
                                 painter.circle_filled(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
-                                    (font_size * 0.28).clamp(3.5, 6.0),
+                                    marker_center,
+                                    (font_size * 0.28).clamp(3.5, 5.4),
                                     col,
                                 );
                                 painter.text(
-                                    Pos2::new(gutter_rect.left() + 22.0, row_rect.center().y),
+                                    marker_center,
                                     egui::Align2::CENTER_CENTER,
                                     sym,
-                                    FontId::new(font_size * 0.72, FontFamily::Monospace),
+                                    FontId::new(font_size * 0.70, FontFamily::Monospace),
                                     Color32::BLACK,
                                 );
                             }
@@ -847,7 +862,7 @@ pub fn show_assembly_editor(
                                 palette.gutter_fg
                             };
                             painter.text(
-                                Pos2::new(gutter_rect.right() - 7.0, y_top),
+                                Pos2::new(gutter_rect.right() - 6.0, y_top),
                                 egui::Align2::RIGHT_TOP,
                                 format!("{}", ln + 1),
                                 font_id.clone(),
