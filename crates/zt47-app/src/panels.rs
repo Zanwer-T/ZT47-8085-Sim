@@ -1,11 +1,143 @@
 use crate::themes::ThemePalette;
-use eframe::egui::{self, CornerRadius, FontFamily, FontId, Pos2, RichText, Stroke, Ui, Vec2};
+use eframe::egui::{self, CornerRadius, FontFamily, FontId, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use zt47_asm::{
     disassemble_window, parse_hex_address, parse_hex_byte, AssembledProgram, SymbolKind,
 };
 use zt47_core::{
     format_disassembly, Cpu8085, ImmKind, StackFrameKind, WatchpointState, KEYPAD_MNEMONICS,
 };
+
+/// Pixel-aligned single-line input box with exact `width x height` sizing, dead-center vertical
+/// text alignment, theme-accent focus border, and high-contrast selected-token rendering.
+#[allow(clippy::too_many_arguments)]
+pub fn styled_singleline_edit(
+    ui: &mut Ui,
+    id: egui::Id,
+    text: &mut String,
+    width: f32,
+    height: f32,
+    font_id: FontId,
+    hint: &str,
+    pad_x: i8,
+    palette: &ThemePalette,
+    select_all_on_focus: bool,
+) -> egui::Response {
+    let w = width.max(24.0);
+    let h = height.max(18.0);
+    let pad_f = (pad_x as f32).max(0.0);
+
+    if select_all_on_focus {
+        let char_len = text.chars().count();
+        let mut st = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(char_len),
+        )));
+        st.store(ui.ctx(), id);
+        ui.ctx().memory_mut(|m| m.request_focus(id));
+        ui.ctx().request_repaint();
+    }
+
+    let enabled = ui.is_enabled();
+    let has_focus = enabled && (select_all_on_focus || ui.ctx().memory(|m| m.has_focus(id)));
+    let pre_sel_chars: Option<(usize, usize)> = if has_focus {
+        egui::text_edit::TextEditState::load(ui.ctx(), id)
+            .and_then(|st| st.cursor.char_range())
+            .and_then(|cr| {
+                let a = cr.primary.index.min(cr.secondary.index);
+                let b = cr.primary.index.max(cr.secondary.index);
+                (a < b).then_some((a, b))
+            })
+    } else {
+        None
+    };
+
+    let char_to_byte = |s: &str, ci: usize| -> usize {
+        s.char_indices()
+            .nth(ci)
+            .map(|(b, _)| b)
+            .unwrap_or(s.len())
+    };
+    let pre_sel_bytes =
+        pre_sel_chars.map(|(a, b)| (char_to_byte(text, a), char_to_byte(text, b)));
+    let expected_len = text.len();
+    let normal_fg = if enabled {
+        palette.fg
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let sel_fg = palette.selection_fg;
+    let font_for_layout = font_id.clone();
+
+    let mut layouter = |ui: &Ui, string: &str, _wrap_width: f32| {
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = f32::INFINITY;
+        let mk_fmt = |color: egui::Color32| egui::text::TextFormat {
+            font_id: font_for_layout.clone(),
+            color,
+            ..Default::default()
+        };
+        if string.len() == expected_len {
+            if let Some((mut s0, mut s1)) = pre_sel_bytes {
+                s0 = s0.min(string.len());
+                s1 = s1.min(string.len());
+                while s0 > 0 && !string.is_char_boundary(s0) {
+                    s0 -= 1;
+                }
+                while s1 > 0 && !string.is_char_boundary(s1) {
+                    s1 -= 1;
+                }
+                if s0 < s1 {
+                    if s0 > 0 {
+                        job.append(&string[..s0], 0.0, mk_fmt(normal_fg));
+                    }
+                    job.append(&string[s0..s1], 0.0, mk_fmt(sel_fg));
+                    if s1 < string.len() {
+                        job.append(&string[s1..], 0.0, mk_fmt(normal_fg));
+                    }
+                    return ui.fonts(|f| f.layout_job(job));
+                }
+            }
+        }
+        job.append(string, 0.0, mk_fmt(normal_fg));
+        ui.fonts(|f| f.layout_job(job))
+    };
+
+    let prev_sel_stroke = ui.visuals().selection.stroke;
+    ui.visuals_mut().selection.stroke = Stroke::new(1.4_f32, palette.accent);
+
+    let mut te = egui::TextEdit::singleline(text)
+        .id(id)
+        .font(font_id)
+        .margin(egui::Margin::symmetric(pad_x, 0))
+        .desired_width((w - pad_f * 2.0).max(16.0))
+        .min_size(Vec2::new(w, h))
+        .vertical_align(egui::Align::Center)
+        .horizontal_align(egui::Align::LEFT)
+        .clip_text(true)
+        .layouter(&mut layouter);
+    if !hint.is_empty() {
+        te = te.hint_text(hint);
+    }
+
+    let out = te.show(ui);
+    ui.visuals_mut().selection.stroke = prev_sel_stroke;
+
+    let post_sel_chars: Option<(usize, usize)> = if enabled && out.response.has_focus() {
+        out.cursor_range.and_then(|cr| {
+            let a = cr.primary.ccursor.index.min(cr.secondary.ccursor.index);
+            let b = cr.primary.ccursor.index.max(cr.secondary.ccursor.index);
+            (a < b).then_some((a, b))
+        })
+    } else {
+        None
+    };
+    if post_sel_chars != pre_sel_chars {
+        ui.ctx().request_repaint();
+    }
+
+    out.response
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InspectorTab {
@@ -673,10 +805,17 @@ pub fn show_cpu_inspector(
                                 ui.vertical(|ui| {
                                     ui.set_width(col_u);
                                     ui.label(RichText::new("Decimal").size(11.0));
-                                    let d_resp = ui.add(
-                                        egui::TextEdit::singleline(&mut quick_poke.dec_input)
-                                            .desired_width(col_u)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    let d_resp = styled_singleline_edit(
+                                        ui,
+                                        ui.make_persistent_id("zt47_util_dec_input"),
+                                        &mut quick_poke.dec_input,
+                                        col_u,
+                                        24.0,
+                                        FontId::new(12.0, FontFamily::Monospace),
+                                        "",
+                                        6,
+                                        palette,
+                                        false,
                                     );
                                     if ui.button("To Hex").clicked()
                                         || (d_resp.lost_focus()
@@ -690,10 +829,17 @@ pub fn show_cpu_inspector(
                                 ui.vertical(|ui| {
                                     ui.set_width(col_u);
                                     ui.label(RichText::new("Hex").size(11.0));
-                                    let h_resp = ui.add(
-                                        egui::TextEdit::singleline(&mut quick_poke.hex_input)
-                                            .desired_width(col_u)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
+                                    let h_resp = styled_singleline_edit(
+                                        ui,
+                                        ui.make_persistent_id("zt47_util_hex_input"),
+                                        &mut quick_poke.hex_input,
+                                        col_u,
+                                        24.0,
+                                        FontId::new(12.0, FontFamily::Monospace),
+                                        "",
+                                        6,
+                                        palette,
+                                        false,
                                     );
                                     if ui.button("To Dec").clicked()
                                         || (h_resp.lost_focus()
@@ -731,10 +877,18 @@ pub fn show_cpu_inspector(
                                     quick_poke.io_val_input =
                                         format!("{:02X}", cpu.io[quick_poke.io_spin_port as usize]);
                                 }
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut quick_poke.io_val_input)
-                                        .desired_width(ui.available_width())
-                                        .font(FontId::new(12.0, FontFamily::Monospace)),
+                                let io_w = ui.available_width().max(48.0);
+                                styled_singleline_edit(
+                                    ui,
+                                    ui.make_persistent_id("zt47_util_io_val_input"),
+                                    &mut quick_poke.io_val_input,
+                                    io_w,
+                                    24.0,
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    "",
+                                    6,
+                                    palette,
+                                    false,
                                 );
                             });
                             if ui
@@ -775,10 +929,18 @@ pub fn show_cpu_inspector(
                                     quick_poke.mem_val_input =
                                         format!("{:02X}", cpu.peek_mem(quick_poke.mem_spin_addr));
                                 }
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut quick_poke.mem_val_input)
-                                        .desired_width(ui.available_width())
-                                        .font(FontId::new(12.0, FontFamily::Monospace)),
+                                let mem_w = ui.available_width().max(48.0);
+                                styled_singleline_edit(
+                                    ui,
+                                    ui.make_persistent_id("zt47_util_mem_val_input"),
+                                    &mut quick_poke.mem_val_input,
+                                    mem_w,
+                                    24.0,
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    "",
+                                    6,
+                                    palette,
+                                    false,
                                 );
                             });
                             if ui
@@ -1019,13 +1181,20 @@ fn show_virtual_memory_tab(
     // Exact C-version Memory tools bar: `Address  [ 0000h            ]  [ Go ]  [ Write Data... ]`
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().interact_size.y = 26.0;
         ui.label(RichText::new("Address").size(12.5));
         let input_w = (ui.available_width() - 148.0).max(54.0);
-        let edit_resp = ui.add_sized(
-            [input_w, 26.0],
-            egui::TextEdit::singleline(&mut state.goto_input)
-                .hint_text("0000h")
-                .font(FontId::new(12.5, FontFamily::Monospace)),
+        let edit_resp = styled_singleline_edit(
+            ui,
+            ui.make_persistent_id("zt47_mem_goto_addr_input"),
+            &mut state.goto_input,
+            input_w,
+            26.0,
+            FontId::new(12.5, FontFamily::Monospace),
+            "0000h",
+            7,
+            palette,
+            false,
         );
         if edit_resp.changed() {
             state.goto_error = None;
@@ -1161,91 +1330,110 @@ fn show_virtual_memory_tab(
                     let editing_dec = state.active_edit == Some((addr, CellEditColumn::Dec)) && !is_running;
 
                     if editing_hex || editing_dec {
-                        egui::Frame::NONE.fill(row_bg).show(ui, |ui| {
-                            ui.set_height(row_h);
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 0.0;
-                                ui.add_sized(
-                                    [rc0, row_h],
-                                    egui::Label::new(
-                                        RichText::new(format!("  {:04X}", addr))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(row_fg),
-                                    ),
-                                );
-                                ui.add_sized(
-                                    [rc1, row_h],
-                                    egui::Label::new(
-                                        RichText::new(format!("  {}", addr))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(row_fg),
-                                    ),
-                                );
-                                if editing_hex {
-                                    let te = ui.add_sized(
-                                        [rc2 - 4.0, row_h - 1.0],
-                                        egui::TextEdit::singleline(&mut state.edit_buffer)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
-                                    );
-                                    if state.request_edit_focus {
-                                        te.request_focus();
-                                        state.request_edit_focus = false;
-                                    }
-                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                        state.active_edit = None;
-                                    } else if te.lost_focus()
-                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                    {
-                                        if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
-                                            cpu.poke_mem(addr, b);
-                                        }
-                                        state.active_edit = None;
-                                    }
-                                    ui.add_sized(
-                                        [rc3, row_h],
-                                        egui::Label::new(
-                                            RichText::new(format!("  {}", val))
-                                                .monospace()
-                                                .size(12.0)
-                                                .color(row_fg),
-                                        ),
-                                    );
+                        let (r_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::hover());
+                        if ui.is_rect_visible(r_rect) {
+                            let p = ui.painter();
+                            p.rect_filled(r_rect, 0.0, row_bg);
+                            let addr_str = if is_watched {
+                                format!("\u{25c9} {:04X}", addr)
+                            } else {
+                                format!("{:04X}", addr)
+                            };
+                            p.text(
+                                Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                addr_str,
+                                FontId::new(12.0, FontFamily::Monospace),
+                                if is_watched && !is_selected {
+                                    palette.warning
                                 } else {
-                                    ui.add_sized(
-                                        [rc2, row_h],
-                                        egui::Label::new(
-                                            RichText::new(format!("  {:02X}", val))
-                                                .monospace()
-                                                .size(12.0)
-                                                .color(row_fg),
-                                        ),
-                                    );
-                                    let te = ui.add_sized(
-                                        [rc3 - 4.0, row_h - 1.0],
-                                        egui::TextEdit::singleline(&mut state.edit_buffer)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
-                                    );
-                                    if state.request_edit_focus {
-                                        te.request_focus();
-                                        state.request_edit_focus = false;
-                                    }
-                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                        state.active_edit = None;
-                                    } else if te.lost_focus()
-                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                    {
-                                        if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
-                                            if d <= 255 {
-                                                cpu.poke_mem(addr, d as u8);
-                                            }
-                                        }
-                                        state.active_edit = None;
-                                    }
+                                    row_fg
+                                },
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", addr),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            if editing_hex {
+                                p.text(
+                                    Pos2::new(
+                                        r_rect.left() + rc0 + rc1 + rc2 + 7.0,
+                                        r_rect.center().y,
+                                    ),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{}", val),
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    row_fg,
+                                );
+                            } else {
+                                p.text(
+                                    Pos2::new(r_rect.left() + rc0 + rc1 + 7.0, r_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{:02X}", val),
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    row_fg,
+                                );
+                            }
+                        }
+
+                        let (col_x, col_w) = if editing_hex {
+                            (rc0 + rc1, rc2)
+                        } else {
+                            (rc0 + rc1 + rc2, rc3)
+                        };
+                        let box_w = (col_w - 6.0).max(28.0);
+                        let box_h = (row_h - 2.0).max(18.0);
+                        let cell_rect = Rect::from_min_size(
+                            Pos2::new(r_rect.left() + col_x + 2.0, r_rect.top() + 1.0),
+                            Vec2::new(box_w, box_h),
+                        );
+                        let mut cell_ui = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(cell_rect)
+                                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        );
+                        cell_ui.set_clip_rect(cell_rect.expand(1.0));
+                        let cell_id = ui.make_persistent_id((
+                            "zt47_mem_cell_edit",
+                            addr,
+                            editing_hex,
+                        ));
+                        let just_focused = state.request_edit_focus;
+                        let te = styled_singleline_edit(
+                            &mut cell_ui,
+                            cell_id,
+                            &mut state.edit_buffer,
+                            box_w,
+                            box_h,
+                            FontId::new(12.0, FontFamily::Monospace),
+                            "",
+                            5,
+                            palette,
+                            just_focused,
+                        );
+                        if just_focused {
+                            state.request_edit_focus = false;
+                        }
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            state.active_edit = None;
+                        } else if (!just_focused && te.lost_focus())
+                            || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        {
+                            if editing_hex {
+                                if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
+                                    cpu.poke_mem(addr, b);
                                 }
-                            });
-                        });
+                            } else if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
+                                if d <= 255 {
+                                    cpu.poke_mem(addr, d as u8);
+                                }
+                            }
+                            state.active_edit = None;
+                        }
                     } else {
                         let (r_rect, r_resp) =
                             ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::click());
@@ -1354,13 +1542,20 @@ fn show_virtual_io_tab(
     // Exact C-version I/O tools bar: `Port  [ 00h               ]  [ Go ]`
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().interact_size.y = 26.0;
         ui.label(RichText::new("Port").size(12.5));
         let input_w = (ui.available_width() - 52.0).max(54.0);
-        let edit_resp = ui.add_sized(
-            [input_w, 26.0],
-            egui::TextEdit::singleline(&mut state.goto_input)
-                .hint_text("00h")
-                .font(FontId::new(12.5, FontFamily::Monospace)),
+        let edit_resp = styled_singleline_edit(
+            ui,
+            ui.make_persistent_id("zt47_io_goto_port_input"),
+            &mut state.goto_input,
+            input_w,
+            26.0,
+            FontId::new(12.5, FontFamily::Monospace),
+            "00h",
+            7,
+            palette,
+            false,
         );
         if edit_resp.changed() {
             state.goto_error = None;
@@ -1459,91 +1654,101 @@ fn show_virtual_io_tab(
                         state.active_edit == Some((port, CellEditColumn::Dec)) && !is_running;
 
                     if editing_hex || editing_dec {
-                        egui::Frame::NONE.fill(row_bg).show(ui, |ui| {
-                            ui.set_height(row_h);
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 0.0;
-                                ui.add_sized(
-                                    [rc0, row_h],
-                                    egui::Label::new(
-                                        RichText::new(format!("  {:02X}", port))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(row_fg),
+                        let (r_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::hover());
+                        if ui.is_rect_visible(r_rect) {
+                            let p = ui.painter();
+                            p.rect_filled(r_rect, 0.0, row_bg);
+                            p.text(
+                                Pos2::new(r_rect.left() + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{:02X}", port),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            p.text(
+                                Pos2::new(r_rect.left() + rc0 + 7.0, r_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}", port),
+                                FontId::new(12.0, FontFamily::Monospace),
+                                row_fg,
+                            );
+                            if editing_hex {
+                                p.text(
+                                    Pos2::new(
+                                        r_rect.left() + rc0 + rc1 + rc2 + 7.0,
+                                        r_rect.center().y,
                                     ),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{}", val),
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    row_fg,
                                 );
-                                ui.add_sized(
-                                    [rc1, row_h],
-                                    egui::Label::new(
-                                        RichText::new(format!("  {}", port))
-                                            .monospace()
-                                            .size(12.0)
-                                            .color(row_fg),
-                                    ),
+                            } else {
+                                p.text(
+                                    Pos2::new(r_rect.left() + rc0 + rc1 + 7.0, r_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{:02X}", val),
+                                    FontId::new(12.0, FontFamily::Monospace),
+                                    row_fg,
                                 );
-                                if editing_hex {
-                                    let te = ui.add_sized(
-                                        [rc2 - 4.0, row_h - 1.0],
-                                        egui::TextEdit::singleline(&mut state.edit_buffer)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
-                                    );
-                                    if state.request_edit_focus {
-                                        te.request_focus();
-                                        state.request_edit_focus = false;
-                                    }
-                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                        state.active_edit = None;
-                                    } else if te.lost_focus()
-                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                    {
-                                        if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
-                                            cpu.io[port as usize] = b;
-                                        }
-                                        state.active_edit = None;
-                                    }
-                                    ui.add_sized(
-                                        [rc3, row_h],
-                                        egui::Label::new(
-                                            RichText::new(format!("  {}", val))
-                                                .monospace()
-                                                .size(12.0)
-                                                .color(row_fg),
-                                        ),
-                                    );
-                                } else {
-                                    ui.add_sized(
-                                        [rc2, row_h],
-                                        egui::Label::new(
-                                            RichText::new(format!("  {:02X}", val))
-                                                .monospace()
-                                                .size(12.0)
-                                                .color(row_fg),
-                                        ),
-                                    );
-                                    let te = ui.add_sized(
-                                        [rc3 - 4.0, row_h - 1.0],
-                                        egui::TextEdit::singleline(&mut state.edit_buffer)
-                                            .font(FontId::new(12.0, FontFamily::Monospace)),
-                                    );
-                                    if state.request_edit_focus {
-                                        te.request_focus();
-                                        state.request_edit_focus = false;
-                                    }
-                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                                        state.active_edit = None;
-                                    } else if te.lost_focus()
-                                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
-                                    {
-                                        if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
-                                            if d <= 255 {
-                                                cpu.io[port as usize] = d as u8;
-                                            }
-                                        }
-                                        state.active_edit = None;
-                                    }
+                            }
+                        }
+
+                        let (col_x, col_w) = if editing_hex {
+                            (rc0 + rc1, rc2)
+                        } else {
+                            (rc0 + rc1 + rc2, rc3)
+                        };
+                        let box_w = (col_w - 6.0).max(28.0);
+                        let box_h = (row_h - 2.0).max(18.0);
+                        let cell_rect = Rect::from_min_size(
+                            Pos2::new(r_rect.left() + col_x + 2.0, r_rect.top() + 1.0),
+                            Vec2::new(box_w, box_h),
+                        );
+                        let mut cell_ui = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(cell_rect)
+                                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        );
+                        cell_ui.set_clip_rect(cell_rect.expand(1.0));
+                        let cell_id = ui.make_persistent_id((
+                            "zt47_io_cell_edit",
+                            port,
+                            editing_hex,
+                        ));
+                        let just_focused = state.request_edit_focus;
+                        let te = styled_singleline_edit(
+                            &mut cell_ui,
+                            cell_id,
+                            &mut state.edit_buffer,
+                            box_w,
+                            box_h,
+                            FontId::new(12.0, FontFamily::Monospace),
+                            "",
+                            5,
+                            palette,
+                            just_focused,
+                        );
+                        if just_focused {
+                            state.request_edit_focus = false;
+                        }
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            state.active_edit = None;
+                        } else if (!just_focused && te.lost_focus())
+                            || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        {
+                            if editing_hex {
+                                if let Ok(b) = parse_hex_byte(&state.edit_buffer) {
+                                    cpu.io[port as usize] = b;
                                 }
-                            });
-                        });
+                            } else if let Ok(d) = state.edit_buffer.trim().parse::<u16>() {
+                                if d <= 255 {
+                                    cpu.io[port as usize] = d as u8;
+                                }
+                            }
+                            state.active_edit = None;
+                        }
                     } else {
                         let (r_rect, r_resp) =
                             ui.allocate_exact_size(Vec2::new(row_w, row_h), egui::Sense::click());
@@ -1785,11 +1990,19 @@ fn show_keypad_tab(
     actions: &mut PanelActions,
 ) {
     ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = 24.0;
         ui.label("Filter:");
-        ui.add(
-            egui::TextEdit::singleline(&mut kp.filter)
-                .desired_width(140.0)
-                .hint_text("MOV, LXI, JMP, DAA..."),
+        styled_singleline_edit(
+            ui,
+            ui.make_persistent_id("zt47_keypad_filter_input"),
+            &mut kp.filter,
+            150.0,
+            24.0,
+            FontId::new(12.5, FontFamily::Proportional),
+            "MOV, LXI, JMP, DAA...",
+            7,
+            palette,
+            false,
         );
         if !kp.filter.is_empty() && ui.small_button("Clear").clicked() {
             kp.filter.clear();
@@ -1888,11 +2101,19 @@ fn show_keypad_tab(
 
     if spec.imm != ImmKind::None {
         ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 24.0;
             ui.label("Operand:");
-            ui.add(
-                egui::TextEdit::singleline(&mut kp.imm_text)
-                    .desired_width(120.0)
-                    .font(FontId::new(12.5, FontFamily::Monospace)),
+            styled_singleline_edit(
+                ui,
+                ui.make_persistent_id("zt47_keypad_operand_input"),
+                &mut kp.imm_text,
+                126.0,
+                24.0,
+                FontId::new(12.5, FontFamily::Monospace),
+                "",
+                7,
+                palette,
+                false,
             );
         });
         if let Some(prog) = program {

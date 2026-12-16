@@ -12,8 +12,8 @@ use crate::editor::{
 };
 use crate::keybinds::{Action, AppPreferences, KeyChord};
 use crate::panels::{
-    show_cpu_inspector, show_inspector_tabs, InspectorTab, IoViewState, KeypadState,
-    MemoryViewState, PanelActions, QuickPokeState,
+    show_cpu_inspector, show_inspector_tabs, styled_singleline_edit, CellEditColumn, InspectorTab,
+    IoViewState, KeypadState, MemoryViewState, PanelActions, QuickPokeState,
 };
 use crate::platform::{
     decode_logo_rgba, detect_os_dark_mode, init_process_app_id, load_window_icon,
@@ -113,6 +113,8 @@ struct ShowcaseExporter {
     out_dir: PathBuf,
     saved_prefs: AppPreferences,
     stage: usize,
+    total_stages: usize,
+    align_only: bool,
     settle_frames: u8,
     waiting_capture: bool,
 }
@@ -211,10 +213,13 @@ fn install_native_system_fonts(ctx: &egui::Context) {
     ];
     for path in prop_candidates {
         if let Ok(bytes) = std::fs::read(path) {
-            fonts.font_data.insert(
-                "zt47_sys_prop".to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
+            let mut data = egui::FontData::from_owned(bytes);
+            if path.ends_with("segoeui.ttf") {
+                data.tweak.baseline_offset_factor = -0.025;
+            }
+            fonts
+                .font_data
+                .insert("zt47_sys_prop".to_owned(), std::sync::Arc::new(data));
             if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
                 fam.insert(0, "zt47_sys_prop".to_owned());
             }
@@ -231,10 +236,14 @@ fn install_native_system_fonts(ctx: &egui::Context) {
     ];
     for path in mono_candidates {
         if let Ok(bytes) = std::fs::read(path) {
-            fonts.font_data.insert(
-                "zt47_sys_mono".to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
+            let mut data = egui::FontData::from_owned(bytes);
+            if path.ends_with("consola.ttf") {
+                // Consolas hhea puts its +0.171 em lineGap below descent; optically center digits in row_height
+                data.tweak.baseline_offset_factor = 0.085;
+            }
+            fonts
+                .font_data
+                .insert("zt47_sys_mono".to_owned(), std::sync::Arc::new(data));
             if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
                 fam.insert(0, "zt47_sys_mono".to_owned());
             }
@@ -358,10 +367,44 @@ impl Zt47StudioApp {
             out_dir,
             saved_prefs,
             stage: 0,
+            total_stages: 4,
+            align_only: false,
             settle_frames: 0,
             waiting_capture: false,
         });
         self.apply_showcase_stage(0);
+    }
+
+    fn init_align_check_export(&mut self, out_dir: PathBuf) {
+        let _ = std::fs::create_dir_all(&out_dir);
+        let saved_prefs = self.prefs.clone();
+        self.execute_pending_action(PendingDiscardAction::LoadExample(0));
+        self.prefs.load_address_hex = "4200h".to_string();
+        self.prefs.theme = ThemeId::Dracula;
+        self.prefs.vim_mode = false;
+        self.prefs.show_side_inspector = true;
+        self.prefs.font_size = 14.5;
+        self.prefs.left_sidebar_width = 212.0;
+        self.prefs.right_inspector_width = 440.0;
+        self.prefs.diagnostics_height = 120.0;
+        self.sim_state = SimState::Idle;
+        self.active_tab = InspectorTab::Memory;
+        self.mem_view.focus_address(0x2050);
+        self.mem_view.goto_input = "2050h".to_string();
+        self.mem_view.selected_addr = 0x2050;
+        self.mem_view.active_edit = Some((0x2050, CellEditColumn::Hex));
+        self.mem_view.edit_buffer = "00".to_string();
+        self.mem_view.request_edit_focus = true;
+        self.last_synced_theme = None;
+        self.showcase_exporter = Some(ShowcaseExporter {
+            out_dir,
+            saved_prefs,
+            stage: 0,
+            total_stages: 1,
+            align_only: true,
+            settle_frames: 0,
+            waiting_capture: false,
+        });
     }
 
     fn apply_showcase_stage(&mut self, stage: usize) {
@@ -2115,11 +2158,19 @@ impl Zt47StudioApp {
                 .default_width(430.0)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size.y = 25.0;
                         ui.label("Start Address (Hex):");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.bulk_modal.addr_input)
-                                .desired_width(90.0)
-                                .font(FontId::new(13.0, FontFamily::Monospace)),
+                        styled_singleline_edit(
+                            ui,
+                            ui.make_persistent_id("zt47_bulk_start_addr_input"),
+                            &mut self.bulk_modal.addr_input,
+                            96.0,
+                            25.0,
+                            FontId::new(13.0, FontFamily::Monospace),
+                            "0000h",
+                            7,
+                            palette,
+                            false,
                         );
                         ui.separator();
                         ui.label("Format:");
@@ -2272,11 +2323,19 @@ impl Zt47StudioApp {
                             .color(palette.muted_fg),
                     );
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size.y = 25.0;
                         ui.label("Address:");
-                        let resp = ui.add(
-                            egui::TextEdit::singleline(&mut self.watchpoints_modal.new_addr_input)
-                                .desired_width(84.0)
-                                .font(FontId::new(12.5, FontFamily::Monospace)),
+                        let resp = styled_singleline_edit(
+                            ui,
+                            ui.make_persistent_id("zt47_watchpoint_addr_input"),
+                            &mut self.watchpoints_modal.new_addr_input,
+                            90.0,
+                            25.0,
+                            FontId::new(12.5, FontFamily::Monospace),
+                            "FFFFh",
+                            7,
+                            palette,
+                            false,
                         );
                         if resp.changed() {
                             self.watchpoints_modal.error = None;
@@ -2450,10 +2509,18 @@ impl Zt47StudioApp {
                         .size(12.0)
                         .color(palette.muted_fg),
                     );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.theme_filter)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("Filter 25 themes by name or category..."),
+                    let filter_w = ui.available_width().max(160.0);
+                    styled_singleline_edit(
+                        ui,
+                        ui.make_persistent_id("zt47_theme_filter_input"),
+                        &mut self.theme_filter,
+                        filter_w,
+                        26.0,
+                        FontId::new(12.5, FontFamily::Proportional),
+                        "Filter 25 themes by name or category...",
+                        8,
+                        palette,
+                        false,
                     );
 
                     let filt = self.theme_filter.trim().to_ascii_lowercase();
@@ -3151,16 +3218,26 @@ impl eframe::App for Zt47StudioApp {
                     // 1. Top `Load address  [ 4200h ]` bar (exact match to `live_workbench.png`)
                     center_ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.spacing_mut().interact_size.y = 25.0;
                         ui.label(RichText::new("Load address").size(12.5));
                         let load_valid = self.prefs.load_address_hex.trim().is_empty()
                             || parse_hex_address(&self.prefs.load_address_hex).is_ok();
-                        let resp = ui.add_enabled(
-                            self.sim_state != SimState::Running,
-                            egui::TextEdit::singleline(&mut self.prefs.load_address_hex)
-                                .desired_width(86.0)
-                                .hint_text("4200h")
-                                .font(FontId::new(12.5, FontFamily::Monospace)),
-                        );
+                        let resp = ui
+                            .add_enabled_ui(self.sim_state != SimState::Running, |ui| {
+                                styled_singleline_edit(
+                                    ui,
+                                    ui.make_persistent_id("zt47_load_addr_input"),
+                                    &mut self.prefs.load_address_hex,
+                                    88.0,
+                                    25.0,
+                                    FontId::new(12.5, FontFamily::Monospace),
+                                    "4200h",
+                                    7,
+                                    &palette,
+                                    false,
+                                )
+                            })
+                            .inner;
                         if resp.changed() && load_valid {
                             self.prefs.save();
                         }
@@ -3180,10 +3257,19 @@ impl eframe::App for Zt47StudioApp {
                             .inner_margin(egui::Margin::symmetric(8, 4))
                             .show(&mut center_ui, |ui| {
                                 ui.horizontal(|ui| {
+                                    ui.spacing_mut().interact_size.y = 24.0;
                                     ui.label("Find:");
-                                    let f_resp = ui.add(
-                                        egui::TextEdit::singleline(&mut self.find_query)
-                                            .desired_width(140.0),
+                                    let f_resp = styled_singleline_edit(
+                                        ui,
+                                        ui.make_persistent_id("zt47_find_query_input"),
+                                        &mut self.find_query,
+                                        146.0,
+                                        24.0,
+                                        FontId::new(12.5, FontFamily::Proportional),
+                                        "",
+                                        6,
+                                        &palette,
+                                        false,
                                     );
                                     if (ui.button("Next").clicked()
                                         || (f_resp.lost_focus()
@@ -3209,9 +3295,17 @@ impl eframe::App for Zt47StudioApp {
                                     }
                                     ui.separator();
                                     ui.label("Line:");
-                                    let g_resp = ui.add(
-                                        egui::TextEdit::singleline(&mut self.goto_line_input)
-                                            .desired_width(54.0),
+                                    let g_resp = styled_singleline_edit(
+                                        ui,
+                                        ui.make_persistent_id("zt47_goto_line_input"),
+                                        &mut self.goto_line_input,
+                                        58.0,
+                                        24.0,
+                                        FontId::new(12.5, FontFamily::Monospace),
+                                        "",
+                                        6,
+                                        &palette,
+                                        false,
                                     );
                                     if ui.button("Jump").clicked()
                                         || (g_resp.lost_focus()
@@ -3381,6 +3475,8 @@ impl eframe::App for Zt47StudioApp {
                                     egui::TextEdit::singleline(&mut self.vim.cmd_input)
                                         .id(egui::Id::new("zt47_vim_cmd_line_input"))
                                         .frame(false)
+                                        .margin(egui::Margin::symmetric(4, 0))
+                                        .vertical_align(egui::Align::Center)
                                         .desired_width((ui.available_width() - 50.0).max(80.0))
                                         .font(FontId::new(12.5, FontFamily::Monospace))
                                         .hint_text(hint),
@@ -3541,11 +3637,15 @@ impl eframe::App for Zt47StudioApp {
 
             if let Some(exp) = &mut self.showcase_exporter {
                 if let Some(img) = captured_img {
-                    let filename = match exp.stage {
-                        0 => "showcase_zt47.png",
-                        1 => "showcase_dark.png",
-                        2 => "showcase_light.png",
-                        _ => "showcase_contrast.png",
+                    let filename = if exp.align_only {
+                        "align_dracula.png"
+                    } else {
+                        match exp.stage {
+                            0 => "showcase_zt47.png",
+                            1 => "showcase_dark.png",
+                            2 => "showcase_light.png",
+                            _ => "showcase_contrast.png",
+                        }
                     };
                     let dest = exp.out_dir.join(filename);
                     let _ = write_rgba_png(
@@ -3557,7 +3657,7 @@ impl eframe::App for Zt47StudioApp {
                     exp.stage += 1;
                     exp.settle_frames = 0;
                     exp.waiting_capture = false;
-                    if exp.stage < 4 {
+                    if exp.stage < exp.total_stages {
                         next_stage_to_apply = Some(exp.stage);
                     } else {
                         exp.saved_prefs.save();
@@ -3617,6 +3717,7 @@ fn main() -> eframe::Result<()> {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let mut bench_report: Option<PathBuf> = None;
     let mut export_showcases: Option<PathBuf> = None;
+    let mut export_align_check: Option<PathBuf> = None;
     let mut startup_file: Option<PathBuf> = None;
     let mut idx = 0;
     while idx < raw_args.len() {
@@ -3627,6 +3728,11 @@ fn main() -> eframe::Result<()> {
         }
         if raw_args[idx] == "--export-showcases" && idx + 1 < raw_args.len() {
             export_showcases = Some(PathBuf::from(&raw_args[idx + 1]));
+            idx += 2;
+            continue;
+        }
+        if raw_args[idx] == "--export-align-check" && idx + 1 < raw_args.len() {
+            export_align_check = Some(PathBuf::from(&raw_args[idx + 1]));
             idx += 2;
             continue;
         }
@@ -3641,7 +3747,7 @@ fn main() -> eframe::Result<()> {
         .with_app_id("zt47-8085-sim")
         .with_inner_size([1280.0, 740.0])
         .with_min_inner_size([820.0, 520.0]);
-    if export_showcases.is_some() {
+    if export_showcases.is_some() || export_align_check.is_some() {
         viewport = viewport.with_active(false);
     }
 
@@ -3664,6 +3770,8 @@ fn main() -> eframe::Result<()> {
             app.bench_report_path = bench_report;
             if let Some(out_dir) = export_showcases {
                 app.init_showcase_export(out_dir);
+            } else if let Some(out_dir) = export_align_check {
+                app.init_align_check_export(out_dir);
             }
             Ok(Box::new(app))
         }),
