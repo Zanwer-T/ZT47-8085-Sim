@@ -1,4 +1,4 @@
-use crate::themes::ThemePalette;
+use crate::themes::{blend, ThemePalette};
 use eframe::egui::{self, CornerRadius, FontFamily, FontId, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use zt47_asm::{
     disassemble_window, parse_hex_address, parse_hex_byte, AssembledProgram, SymbolKind,
@@ -61,10 +61,12 @@ pub fn styled_singleline_edit(
     let pre_sel_bytes =
         pre_sel_chars.map(|(a, b)| (char_to_byte(text, a), char_to_byte(text, b)));
     let expected_len = text.len();
-    let normal_fg = if enabled {
-        palette.fg
+    let normal_fg = if !enabled {
+        blend(palette.editor_bg, palette.fg, 0.36)
+    } else if has_focus {
+        blend(palette.editor_bg, palette.fg, 0.72)
     } else {
-        ui.visuals().weak_text_color()
+        blend(palette.editor_bg, palette.fg, 0.56)
     };
     let sel_fg = palette.selection_fg;
     let font_for_layout = font_id.clone();
